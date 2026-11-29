@@ -1,9 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { gerarEtiquetasPdf, ordenarEtiquetasPorLancamento, tamanhoValido } from "./etiqueta-pdf";
+import { volumeTora } from "./volume";
 
-const tora = { plaqueta: 11, arvore: 5, secao: "A", especie: "Mandioqueira", nome_cientifico: "Qualea albiflora", autex: "123", d_topo1: 70, d_topo2: 68, d_pe1: 72, d_pe2: 70, comprimento: 7.6, volume: 3.1234 } as never;
+const medidas = { d_topo1: 70, d_topo2: 68, d_pe1: 72, d_pe2: 70, comprimento: 7.6 };
+const tora = { plaqueta: 11, arvore: 5, secao: "A", especie: "Mandioqueira", nome_cientifico: "Qualea albiflora", autex: "123", ...medidas, volume: volumeTora(medidas) } as never;
 
 describe("etiqueta no tamanho escolhido", () => {
+  it("não imprime volume divergente das medidas físicas", async () => {
+    const errada = { plaqueta: 1686, d_topo1: 67, d_topo2: 58, d_pe1: 50, d_pe2: 53, comprimento: 5.2, volume: 1.2682 } as never;
+    await expect(gerarEtiquetasPdf([errada], { largura: 100, altura: 50 })).rejects.toThrow(/Cubagem divergente/);
+  });
   it("imprime primeiro o lançamento mais antigo, independentemente da seleção e do número", () => {
     const selecionadas = [
       { plaqueta: 1, created_at: "2026-11-07T15:10:00Z" },

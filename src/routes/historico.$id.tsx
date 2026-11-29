@@ -14,7 +14,7 @@ import { useFilaOffline } from "@/hooks/useFilaOffline";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { projetarDados } from "@/lib/offline/projecao";
 import { estoqueComFila } from "@/lib/tora-origem";
-import { fmtM3 } from "@/lib/volume";
+import { fmtM3, exigirCubagem, erroCubagem } from "@/lib/volume";
 import { resumoPorEspecie } from "@/lib/romaneio";
 import { Button } from "@/components/ui/button";
 import { QrImage } from "@/components/QrImage";
@@ -57,6 +57,7 @@ export const Route = createFileRoute("/historico/$id")({
 const dataBR = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR");
 
 async function montarPdf(r: Romaneio, itens: Tora[]) {
+  exigirCubagem(itens);
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF({ orientation: "landscape" });
@@ -176,7 +177,7 @@ function Detalhe() {
         <div className="text-sm opacity-80">{r.qtd_toras} toras · volume físico</div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button className="flex-1 h-12" onClick={() => gerarPdf(r, itens)}><FileDown /> Baixar PDF</Button>
+        <Button className="flex-1 h-12" onClick={() => void gerarPdf(r, itens).catch(e => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><FileDown /> Baixar PDF</Button>
         <Button variant="secondary" className="flex-1 h-12" onClick={() => void compartilharPdf(r, itens).catch((e) => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><Share2 /> Enviar PDF</Button>
         {podeEditar && !r.recebido_em && <Button asChild variant="outline" className="h-12"><Link to="/romaneio" search={{ editar: r.id }}><Pencil /> Editar</Link></Button>}
         {podeExcluir && <Button variant="outline" className="h-12" onClick={excluir} aria-label="Excluir"><Trash2 /></Button>}
@@ -186,7 +187,7 @@ function Detalhe() {
         <p>{cliente?.nome || "Cliente não informado neste romaneio"}</p>
         {cliente && <p className="text-sm">{cliente.documento} · {Object.values(cliente.endereco??{}).filter(Boolean).join(", ")}</p>}
       </div>
-      <NfeWhatsapp acaoFiscal={rotaPermitida(papel,"/fiscal") && r.empresa_id ? <Button asChild className="h-11" size="sm"><Link to="/fiscal" search={{romaneio:"toras/"+r.id,empresa:r.empresa_id}}>Gerar NF-e</Link></Button> : undefined} titulo="ROMANEIO DE TORAS" nomeArquivo={`nfe-romaneio-${(r.placa || "sem-placa").replace(/\W/g, "")}-${r.data}`} dados={{ numero: `${r.placa || "SEM-PLACA"}-${r.data.replace(/-/g, "")}`, data: r.data, natureza: "REMESSA DE MADEIRA EM TORA", cliente:clienteDoRomaneio(r.cliente), motorista: r.motorista ? { nome: r.motorista, cpf: r.cpf ?? "" } : null, placa: r.placa, reboque: r.julieta, itens: itensDeToras(itens) }} />
+      {erroCubagem(itens) ? <p role="alert" className="text-destructive">{erroCubagem(itens)}</p> : (<NfeWhatsapp acaoFiscal={rotaPermitida(papel,"/fiscal") && r.empresa_id ? <Button asChild className="h-11" size="sm"><Link to="/fiscal" search={{romaneio:"toras/"+r.id,empresa:r.empresa_id}}>Gerar NF-e</Link></Button> : undefined} titulo="ROMANEIO DE TORAS" nomeArquivo={`nfe-romaneio-${(r.placa || "sem-placa").replace(/\W/g, "")}-${r.data}`} dados={{ numero: `${r.placa || "SEM-PLACA"}-${r.data.replace(/-/g, "")}`, data: r.data, natureza: "REMESSA DE MADEIRA EM TORA", cliente:clienteDoRomaneio(r.cliente), motorista: r.motorista ? { nome: r.motorista, cpf: r.cpf ?? "" } : null, placa: r.placa, reboque: r.julieta, itens: itensDeToras(itens) }} />)}
       <div className="bg-card border rounded-xl p-3 flex items-center gap-4">
         <QrImage value={qrRomaneio(r, itens.map((t) => t.plaqueta))} size={140} />
         <div className="text-sm">

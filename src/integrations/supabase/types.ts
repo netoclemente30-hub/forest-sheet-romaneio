@@ -1405,6 +1405,16 @@ export type Database = {
     }
     Functions: {
       admin_minha_empresa: { Args: never; Returns: string }
+      cubagem_smalian_tora: {
+        Args: {
+          _c: number
+          _df1: number
+          _df2: number
+          _df3: number
+          _df4: number
+        }
+        Returns: number
+      }
       editar_romaneio_toras: {
         Args: {
           _cab: Json

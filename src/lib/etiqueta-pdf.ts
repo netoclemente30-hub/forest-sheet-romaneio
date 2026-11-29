@@ -1,6 +1,7 @@
 import type { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import type { Tora } from "@/lib/data";
+import { exigirCubagem } from "@/lib/volume";
 import { qrTora } from "@/lib/tora-qr";
 
 export type TamanhoEtiqueta = { largura: number; altura: number };
@@ -57,6 +58,7 @@ export function desenharQr(doc: jsPDF, valor: string, x: number, y: number, lado
 
 /** Gera um PDF com uma etiqueta por página, cada página no tamanho exato da etiqueta. */
 export async function gerarEtiquetasPdf(toras: Tora[], t: TamanhoEtiqueta): Promise<jsPDF> {
+  exigirCubagem(toras);
   const ordenadas = ordenarEtiquetasPorLancamento(toras);
   const { largura: W, altura: H } = t;
   const { jsPDF } = await import("jspdf");

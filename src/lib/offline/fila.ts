@@ -2,6 +2,7 @@
 // permitir testes em memória; no app usa IndexedDB (db.ts).
 
 import { idb } from "./db";
+import { comVolumeMedido } from "@/lib/volume";
 import { sessaoDoAparelho } from "./sessao";
 import { getEmpresaAtiva, lerEmpresaSalva } from "@/lib/empresa";
 import type { LogCapturado } from "@/lib/registro";
@@ -114,13 +115,20 @@ function preservarAuditoria(anterior: Op, nova: Op): Op {
   return anterior.log ? { ...nova, log: anterior.log } : nova;
 }
 
+function cubarIntento(op: Op): Op {
+  if (op.tipo === "tora_insert" || op.tipo === "tora_update" || op.tipo === "aguardando_insert" || op.tipo === "aguardando_update") {
+    return { ...op, dados: comVolumeMedido(op.dados) };
+  }
+  return op;
+}
+
 export function criarFila(store: FilaStore, onMudou: () => void = () => {}) {
   return {
     async enfileirar(op: Op): Promise<ItemFila> {
       const item: ItemFila = {
         id: crypto.randomUUID(),
         criadoEm: Date.now(),
-        op,
+        op: cubarIntento(op),
         estado: "pendente",
       };
       await store.put(item);
@@ -143,7 +151,7 @@ export function criarFila(store: FilaStore, onMudou: () => void = () => {}) {
       if (item.envio_iniciado) throw new Error("Envio sem confirmação: tente novamente com os mesmos dados antes de editar.");
       if (empresaDaOp(op) !== empresaDaOp(item.op)) throw new Error("Não é possível trocar a empresa do lançamento");
       // Keep the error until an explicit retry: saving must not send unexpectedly.
-      await store.put({ ...item, op: preservarAuditoria(item.op, op) });
+      await store.put({ ...item, op: preservarAuditoria(item.op, cubarIntento(op)) });
       onMudou();
     },
     /** Reescreve um lançamento pendente mantendo id, hora e auditoria capturados. */
@@ -154,7 +162,7 @@ export function criarFila(store: FilaStore, onMudou: () => void = () => {}) {
       if (op.tipo !== item.op.tipo) throw new Error("Não é possível trocar o tipo do lançamento");
       if (item.envio_iniciado) throw new Error("Envio sem confirmação: tente novamente com os mesmos dados antes de editar.");
       if (empresaDaOp(op) !== empresaDaOp(item.op)) throw new Error("Não é possível trocar a empresa do lançamento");
-      await store.put({ ...item, op: preservarAuditoria(item.op, op) });
+      await store.put({ ...item, op: preservarAuditoria(item.op, cubarIntento(op)) });
       onMudou();
     },
     async atualizarPacote(id:string, op:Extract<Op,{tipo:'pacote_serrado_salvar'}>) {

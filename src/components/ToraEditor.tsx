@@ -118,15 +118,10 @@ export function ToraEditor({ tora, toras, onDone, podeExcluir = true, arvores = 
       {campo("especie", "Espécie (nome popular)", "text")}
       {campo("nome_cientifico", "Nome científico", "text")}
       {campo("autex", "AUTEX", "text")}
-      {campo("volume", "Volume (m³)", "decimal")}
+      {vol <= 0 && campo("volume", "Volume (m³)", "decimal")}
       {vol > 0 && (
         <div className="flex items-center justify-between gap-2 rounded-md bg-secondary px-3 py-2 text-sm">
           <span>Pelo que foi medido: <b>{fmtM3(vol)} m³</b></span>
-          {Math.abs(vol - digitado) > 0.0005 && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setE((s) => ({ ...s, volume: String(vol) }))}>
-              Usar esse volume
-            </Button>
-          )}
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -136,8 +131,8 @@ export function ToraEditor({ tora, toras, onDone, podeExcluir = true, arvores = 
         {campo("d_pe2", "D. pé 2 (cm)")}
       </div>
       {campo("comprimento", "Comprimento (m)", "decimal")}
-      {tora.origem === "manejo" && <AvisosManejo toras={toras} arvores={arvores} empresa={e.empresa_id} autex={e.autex.trim()} arvore={Number(e.arvore)} especie={e.especie} nome_cientifico={e.nome_cientifico} comprimento={num(e.comprimento)} volume={digitado} plaquetaAnterior={tora.plaqueta} />}
-      <CartaoMedidaComercial tora={{ d_topo1: num(e.d_topo1), d_topo2: num(e.d_topo2), d_pe1: num(e.d_pe1), d_pe2: num(e.d_pe2), comprimento: num(e.comprimento), volume: digitado }} />
+      {tora.origem === "manejo" && <AvisosManejo toras={toras} arvores={arvores} empresa={e.empresa_id} autex={e.autex.trim()} arvore={Number(e.arvore)} especie={e.especie} nome_cientifico={e.nome_cientifico} comprimento={num(e.comprimento)} volume={vol > 0 ? vol : digitado} plaquetaAnterior={tora.plaqueta} />}
+      <CartaoMedidaComercial tora={{ d_topo1: num(e.d_topo1), d_topo2: num(e.d_topo2), d_pe1: num(e.d_pe1), d_pe2: num(e.d_pe2), comprimento: num(e.comprimento), volume: vol > 0 ? vol : digitado }} />
       <Button className="w-full h-12" disabled={busy} onClick={salvar}>Salvar alterações</Button>
       {podeExcluir && <Button variant="destructive" className="w-full" disabled={busy} onClick={excluir}><Trash2 /> Excluir tora</Button>}
     </div>

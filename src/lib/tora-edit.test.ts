@@ -83,11 +83,16 @@ describe("validarEdicao", () => {
 describe("dadosDaEdicao", () => {
   it("converte vírgula em número e guarda a secção em maiúscula", () => {
     const d = dadosDaEdicao(ed({ volume: "1,25", secao: "b", comprimento: "7,6", nome_cientifico: "  " }));
-    expect(d).toMatchObject({ arvore: 11, volume: 1.25, secao: "B", comprimento: 7.6, nome_cientifico: null });
+    expect(d).toMatchObject({ arvore: 11, volume: 2.725, secao: "B", comprimento: 7.6, nome_cientifico: null });
   });
 
   it("grava a plaqueta nova no payload", () => {
     expect(dadosDaEdicao(ed({ plaquetaNova: "50" })).plaqueta).toBe(50);
+  });
+
+  it("salva as quatro medidas e o volume correto sem confirmação manual", () => {
+    expect(dadosDaEdicao(ed({ d_topo1: "67", d_topo2: "58", d_pe1: "50", d_pe2: "53", comprimento: "5,2", volume: "1,2682" })))
+      .toMatchObject({ volume: 1.3393, d_topo1: 67, d_topo2: 58, d_pe1: 50, d_pe2: 53, comprimento: 5.2, autex: "A1" });
   });
 
   it("calcula o volume de Smalian das medidas digitadas", () => {

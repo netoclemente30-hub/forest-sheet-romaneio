@@ -2,7 +2,7 @@
 // Sem React e sem rede de propósito — a regra da secção repetida é testada aqui.
 
 import type { Tora } from "./data";
-import { volumeTora } from "./volume";
+import { volumeTora, medidasCompletas } from "./volume";
 import { avisoDuplicidade, toraDuplicada } from "./tora-duplicidade";
 
 export interface EdicaoTora {
@@ -100,7 +100,7 @@ export function dadosDaEdicao(e: EdicaoTora) {
     especie: e.especie.trim() || null,
     nome_cientifico: e.nome_cientifico.trim() || null,
     autex: e.autex.trim() || null,
-    volume: Number(num(e.volume)),
+    volume: medidasCompletas(medidasDaEdicao(e)) ? volumeMedido(e) : Number(num(e.volume)),
     ...medidasDaEdicao(e),
   };
 }

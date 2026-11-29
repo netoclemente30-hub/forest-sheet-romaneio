@@ -1,4 +1,5 @@
 # Tarefas
+- [x] Automatizar cubagem física na edição/fila; bloquear etiquetas, romaneios e importação/emissão fiscal divergentes; proteção aplicada no banco sem atualizar histórico em lote. 572 testes passaram, gravação/reabertura autenticada offline conferida sem escrita remota; testes de gatilho em tabelas temporárias passaram. Não publicado.
 - [x] Preparar envio de e-mails de notify.gestorflorestal.com.br: serviço configurado, dependências e prévia protegida instaladas; envio aguarda verificação DNS. Nenhum envio fiscal ativado nesta etapa.
 - [x] Monitoramento: rejeições confirmadas da primeira transação liberam edição no mesmo ID; respostas perdidas continuam protegidas. 30 testes passaram; edição/salvamento pelo aviso de erro com sessão real e rejeição local conferidos, sem alterar estoque; não publicado.
 - [ ] Monitoramento: envio real de XML ao contador — plano aprovado; opção indisponível até ativação, cadastro preservado. Implementação do envio e validação aguardam configuração do domínio pelo proprietário.

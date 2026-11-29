@@ -330,6 +330,20 @@
       "when": 1795818992413,
       "tag": "0046_editar_romaneio_toras",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795916024008,
+      "tag": "0047_proteger_cubagem_fisica_toras",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795916091357,
+      "tag": "0048_validar_protecao_cubagem_isolada",
+      "breakpoints": true
     }
   ]
 }

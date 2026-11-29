@@ -75,6 +75,15 @@ export const emitirNfeHomologacao = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await autorizar(context as unknown as Ctx, data.empresa);
     try {
+      if (data.origem?.startsWith("toras/")) {
+        const id = data.origem.slice(6);
+        const [r, t] = await Promise.all([
+          context.supabase.from("romaneios").select("qtd_toras").eq("empresa_id", data.empresa).eq("id", id).single().throwOnError(),
+          context.supabase.from("toras").select("plaqueta,volume,d_topo1,d_topo2,d_pe1,d_pe2,comprimento").eq("empresa_id", data.empresa).eq("romaneio_id", id).throwOnError(),
+        ]);
+        const { conferirCubagemFiscal } = await import("./fiscal-cubagem");
+        conferirCubagemFiscal(t.data, r.data.qtd_toras, data.nota);
+      }
       const s = await import("./spedy.server");
       const { emitirNota } = await import("./fiscal-spedy.core");
       const r = await emitirNota(

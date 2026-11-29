@@ -1,3 +1,4 @@
+import { exigirCubagem } from "./volume";
 import { supabase } from "@/integrations/supabase/client";
 import { itensDeSerrada, itensDeToras, type DadosNfe } from "./nfe-txt";
 
@@ -44,13 +45,14 @@ export async function importarCarga(empresa: string, origem: string): Promise<Da
         .throwOnError(),
       supabase
         .from("toras")
-        .select("especie,nome_cientifico,volume")
+        .select("plaqueta,especie,nome_cientifico,volume,d_topo1,d_topo2,d_pe1,d_pe2,comprimento")
         .eq("empresa_id", empresa)
         .eq("romaneio_id", id)
         .throwOnError(),
     ]);
     if (itens.length !== r.qtd_toras)
       throw new Error("Quantidade de toras divergente. Confira o romaneio.");
+    exigirCubagem(itens);
     return {
       tipo: "0",
       natureza: "ENTRADA DE MADEIRA EM TORA",

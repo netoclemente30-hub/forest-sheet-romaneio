@@ -55,3 +55,12 @@ it("importa cliente, endereço e volumes de um romaneio de toras como Entrada", 
   expect(detalhes.endereco.logradouro).toBe("Estrada do Manejo");
   expect(detalhes.cabecalho?.tipo).toBe("0");
 });
+it("não importa para NF-e uma tora com volume diferente dos quatro diâmetros", async () => {
+  dados.from.mockImplementation((tabela: string) => {
+    const q = { select: () => q, eq: () => q, single: () => q, throwOnError: async () => ({
+      data: tabela === "romaneios" ? { qtd_toras: 1 } : [{ plaqueta: 1686, d_topo1: 67, d_topo2: 58, d_pe1: 50, d_pe2: 53, comprimento: 5.2, volume: 1.2682 }],
+    }) };
+    return q;
+  });
+  await expect(importarCarga("RMS", "toras/rom")).rejects.toThrow(/1686/);
+});

@@ -43,13 +43,12 @@ export function EditarLancamento({ item, onDone }: { item: ItemFila; onDone: () 
         {camposDaFila(item.op).map((campo) => (
           <div key={campo.chave} className={campo.mode === "numeric" || campo.mode === "decimal" ? "space-y-1 min-w-0" : "col-span-2 space-y-1 min-w-0"}>
             <Label htmlFor={`fila-${campo.chave}`}>{campo.rotulo}</Label>
-            <Input id={`fila-${campo.chave}`} inputMode={campo.mode ?? "text"} value={valores[campo.chave] ?? ""} disabled={busy} onChange={(ev) => setValores((v) => ({ ...v, [campo.chave]: ev.target.value }))} />
+            <Input id={`fila-${campo.chave}`} inputMode={campo.mode ?? "text"} value={campo.chave === "volume" && vol > 0 ? String(vol) : valores[campo.chave] ?? ""} readOnly={campo.chave === "volume" && vol > 0} disabled={busy} onChange={(ev) => setValores((v) => ({ ...v, [campo.chave]: ev.target.value }))} />
           </div>
         ))}
       </div>
       {vol > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-secondary p-3 rounded-md">
         <span>Volume medido: <b>{fmtM3(vol)} m³</b></span>
-        <Button type="button" variant="outline" size="sm" onClick={() => setValores((v) => ({ ...v, volume: String(vol) }))}>Usar esse volume</Button>
       </div>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}><Save /> {busy ? "Salvando…" : "Salvar alterações"}</Button>

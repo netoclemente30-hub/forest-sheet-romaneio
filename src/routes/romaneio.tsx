@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { romaneiosQuery, torasQuery, type Tora } from "@/lib/data";
-import { fmtM3 } from "@/lib/volume";
+import { fmtM3, exigirCubagem } from "@/lib/volume";
 import { resumoPorEspecie } from "@/lib/romaneio";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { empresaDaOperacao, listarCadastrosRomaneio } from "@/lib/cadastros-empresa";
@@ -152,6 +152,7 @@ function RomaneioPage() {
     if (busy) return;
     setBusy(true);
     try {
+      exigirCubagem(itens);
       const cabCompleto = { ...cab, cliente: cliente.nome.trim() || cliente.documento.trim() ? cliente : null };
       const dados = {
         cab: cabCompleto, total_volume: Math.round(total * 10000) / 10000,
