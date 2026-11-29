@@ -208,7 +208,7 @@ function Detalhe() {
         {itens.map((t) => (
           <div key={t.plaqueta} className="flex items-center gap-3 p-3 text-sm">
             <div className="font-display text-lg font-bold w-14">{t.plaqueta}</div>
-            <div className="flex-1 min-w-0"><div>{t.especie} <span className="text-muted-foreground">· Árv. {t.arvore} · Sec. {t.secao ?? "–"}</span></div><div className="text-xs text-muted-foreground">Topo {t.d_topo1 ?? "–"}×{t.d_topo2 ?? "–"} cm · Pé {t.d_pe1 ?? "–"}×{t.d_pe2 ?? "–"} cm · Comp. {t.comprimento ?? "–"} m</div></div>
+            <div className="flex-1 min-w-0"><div>{t.especie} <span className="text-muted-foreground">· Árv. {t.arvore} · Sec. {t.secao ?? "–"}</span></div><div className="text-xs text-muted-foreground">df1 {t.d_topo1 ?? "–"} · df2 {t.d_topo2 ?? "–"} · df3 {t.d_pe1 ?? "–"} · df4 {t.d_pe2 ?? "–"} cm · Comp. {t.comprimento ?? "–"} m</div></div>
             <div className="text-right font-semibold">{fmtM3(Number(t.volume))}<div className="text-xs font-normal text-muted-foreground">físico</div></div>
           </div>
         ))}
