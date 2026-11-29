@@ -30,7 +30,7 @@ export function ordenarToras(toras: Tora[], ordem: Ordem): Tora[] {
   });
 }
 
-const HEAD = ["Plaqueta", "Árvore", "Seção", "Espécie", "Nome científico", "D1 topo (cm)", "D2 topo (cm)", "D3 pé (cm)", "D4 pé (cm)", "Comprimento (m)", "Volume (m³)", "AUTEX", "Situação"];
+const HEAD = ["Plaqueta", "Árvore", "Seção", "Espécie", "Nome científico", "df1 (cm)", "df2 (cm)", "df3 (cm)", "df4 (cm)", "Comprimento (m)", "Volume (m³)", "AUTEX", "Situação"];
 const linha = (t: Tora) => [t.plaqueta, t.arvore, t.secao ?? "", t.especie ?? "", t.nome_cientifico ?? "", t.d_topo1, t.d_topo2, t.d_pe1, t.d_pe2, t.comprimento, Number(Number(t.volume).toFixed(4)), t.autex ?? "", t.carregada ? "Carregada" : "No pátio"];
 const nome = () => `relatorio_toras_${new Date().toISOString().slice(0, 10)}`;
 
