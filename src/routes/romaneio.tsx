@@ -19,7 +19,7 @@ import { resolverQrSerragem } from "@/lib/qr-serragem";
 import { BipagemCarga } from "@/components/BipagemCarga";
 import { ResumoCargaConsolidada } from "@/components/ResumoCargaConsolidada";
 import { consolidarCarga } from "@/lib/carga-consolidada";
-import { QrScanner } from "@/components/QrScanner";
+import { QrLeitorCarga } from "@/components/QrLeitorCarga";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -254,8 +254,8 @@ function RomaneioPage() {
           <Button type="submit" className="h-12">Adicionar</Button>
           <Button type="button" variant="secondary" className="h-12" aria-label="Ler QR code" onClick={() => setScan(!scan)}><Camera /></Button>
         </form>
-        {!scan && empresa && podeCarregar && <BipagemCarga key={empresa} onScan={bipar} />}
-        {scan && <QrScanner onScan={adicionar} onClose={() => { setScan(false); toast.error("Não foi possível abrir a câmera"); }} />}
+        {!scan && empresa && podeCarregar && <BipagemCarga key={empresa} onScan={bipar} quantidade={itens.length} volume={total} />}
+        {scan && <QrLeitorCarga key={empresa} onScan={bipar} quantidade={itens.length} volume={total} onClose={() => setScan(false)} />}
         <div className="rounded-lg bg-forest text-primary-foreground px-4 py-3 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm opacity-80">{itens.length} toras · volume físico</span>

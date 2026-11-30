@@ -1,9 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Flashlight, FlashlightOff, LoaderCircle } from "lucide-react";
 
-export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void; onClose: () => void }) {
-  const id = useId();
+export function QrScanner({ onScan, onClose, onError, ampliado = false }: { onScan: (text: string) => void; onClose: () => void; onError?: (erro: string) => void; ampliado?: boolean }) {
+  const id = `qr-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const nativo = Capacitor.isNativePlatform();
   const last = useRef({ t: "", at: 0 });
   const cb = useRef(onScan);
@@ -11,6 +12,13 @@ export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void;
   const [erro, setErro] = useState("");
   const [fotografando, setFotografando] = useState(false);
   const ativo = useRef(false);
+  const instancia = useRef<import("html5-qrcode").Html5Qrcode | null>(null);
+  const falhar = useRef(onError);
+  const [iniciando, setIniciando] = useState(true);
+  const [temLanterna, setTemLanterna] = useState(false);
+  const [lanterna, setLanterna] = useState(false);
+  const [ajustando, setAjustando] = useState(false);
+  falhar.current = onError;
   cb.current = onScan;
   fechar.current = onClose;
 
@@ -27,7 +35,7 @@ export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void;
         useBarCodeDetectorIfSupported: !nativo,
       });
       const options = {
-        fps: 12,
+        fps: 20,
         qrbox: (w: number, h: number) => {
           const n = Math.floor(Math.min(w, h) * 0.85);
           return { width: n, height: n };
@@ -40,19 +48,34 @@ export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void;
         last.current = { t: text, at: now };
         cb.current(text);
       };
-      await scanner.start({ facingMode: "environment" }, options, ler, () => {});
+      try {
+        await scanner.start({ facingMode: "environment" }, {
+          ...options,
+          videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        }, ler, () => {});
+      } catch (erro) {
+        if (cancelado || !(erro instanceof Error) || erro.name !== "OverconstrainedError") throw erro;
+        await scanner.start({ facingMode: "environment" }, options, ler, () => {});
+      }
+      if (cancelado) return;
+      instancia.current = scanner;
+      setIniciando(false);
+      try { setTemLanterna(scanner.getRunningTrackCameraCapabilities().torchFeature().isSupported()); } catch { /* Aparelho sem lanterna controlável. */ }
     };
     const liberar = async () => {
       if (scanner?.isScanning) await scanner.stop();
       scanner?.clear();
+      instancia.current = null;
     };
     const pronto = iniciar().catch(async (falha: unknown) => {
       if (cancelado) return;
       await liberar().catch(() => {});
       if (cancelado) return;
-      if (!nativo) { fechar.current(); return; }
+      setIniciando(false);
+      if (!nativo && !falhar.current) { fechar.current(); return; }
       console.warn("Falha ao iniciar câmera QR", falha);
       setErro("Não foi possível iniciar o vídeo. Você pode fotografar o QR ou digitar o código.");
+      falhar.current?.("Câmera indisponível. Confira a permissão da câmera ou feche e informe a plaqueta.");
     });
     return () => {
       cancelado = true;
@@ -60,6 +83,17 @@ export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void;
       void pronto.then(liberar).catch(() => {});
     };
   }, [id, nativo]);
+
+  async function alternarLanterna() {
+    const scanner = instancia.current;
+    if (!scanner || ajustando) return;
+    setAjustando(true);
+    try {
+      await scanner.getRunningTrackCameraCapabilities().torchFeature().apply(!lanterna);
+      if (ativo.current) setLanterna(!lanterna);
+    } catch { if (ativo.current) setErro("Não foi possível ajustar a lanterna neste aparelho."); }
+    finally { if (ativo.current) setAjustando(false); }
+  }
 
   async function lerFoto() {
     setFotografando(true);
@@ -103,7 +137,9 @@ export function QrScanner({ onScan, onClose }: { onScan: (text: string) => void;
 
   return (
     <div className="space-y-2">
-      <div id={id} className="w-full overflow-hidden rounded-xl bg-foreground" />
+      {iniciando && <p role="status" className="flex items-center justify-center gap-2 py-3"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" />Abrindo câmera…</p>}
+      <div id={id} className={`mx-auto w-full overflow-hidden rounded-md bg-foreground ${ampliado ? "max-w-4xl min-h-64 [&_video]:max-h-[calc(100dvh-14rem)] [&_video]:object-contain" : ""}`} />
+      {temLanterna && <Button type="button" variant="outline" aria-label={lanterna ? "Desligar lanterna" : "Ligar lanterna"} aria-pressed={lanterna} disabled={ajustando} onClick={() => void alternarLanterna()}>{lanterna ? <FlashlightOff /> : <Flashlight />}Lanterna</Button>}
       {erro && <p role="alert" className="text-sm">{erro}</p>}
       {nativo && erro && (
         <Button type="button" variant="outline" disabled={fotografando} onClick={() => void lerFoto()}>
