@@ -24,6 +24,11 @@ function hojeRondonia(): string {
   return [n("year"), n("month"), n("day")].join("-");
 }
 
+function referenciaTora(tora: Tora): string {
+  const secao = tora.secao?.trim() || "secção não informada";
+  return `Tora ${tora.plaqueta} — árvore ${tora.arvore}, secção ${secao}`;
+}
+
 /** O mapa registra abatida_em; o controle de envio ao IBAMA é local e manual. */
 export function SinaflorCsvExportacao({
   arvores, toras, autexFixa, apenasAbatidas = false, apenasTracadas = false,
@@ -81,8 +86,8 @@ export function SinaflorCsvExportacao({
   const selecionadasTracamento = incluirEnviados ? tracadas.validas : pendentesTracamento;
   const marcadasAbate = abatidas.length - pendentesAbate.length;
   const marcadasTracamento = tracadas.validas.length - pendentesTracamento.length;
-  const incompletas = tracadas.incompletas.length;
-  const duplicadas = tracadas.duplicadas.length;
+  const incompletas = tracadas.incompletas;
+  const duplicadas = tracadas.duplicadas;
 
   async function gerar(tipo: TipoEnvio) {
     if (ocupado || !pronto) return;
@@ -187,7 +192,7 @@ export function SinaflorCsvExportacao({
           <Download className="size-4" /> CSV árvores abatidas ({selecionadasAbate.length})
         </Button>}
         {!apenasAbatidas && <Button type="button" variant="outline"
-          disabled={!pronto || !selecionadasTracamento.length || !!incompletas || !!duplicadas || ocupado}
+          disabled={!pronto || !selecionadasTracamento.length || incompletas.length > 0 || duplicadas.length > 0 || ocupado}
           onClick={() => void gerar("tracadas")}>
           <FileSpreadsheet className="size-4" /> Traçar SINAFLOR ({selecionadasTracamento.length} toras)
         </Button>}
@@ -209,10 +214,32 @@ export function SinaflorCsvExportacao({
           </Button>
         </div>
       )}
-      {!apenasAbatidas && (incompletas > 0 || duplicadas > 0) && (
-        <p role="alert" className="flex gap-1 text-xs text-destructive"><AlertTriangle className="size-4 shrink-0" />
-          Corrija {incompletas} tora(s) com medidas/secção incompletas e {duplicadas} secção(ões) duplicada(s) antes de exportar.
-        </p>
+      {!apenasAbatidas && (incompletas.length > 0 || duplicadas.length > 0) && (
+        <div role="alert" className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <div className="flex gap-1">
+            <AlertTriangle className="size-4 shrink-0" />
+            <div className="space-y-2">
+              {incompletas.length > 0 && (
+                <div>
+                  <p className="font-semibold">
+                    {incompletas.length} {incompletas.length === 1 ? "tora" : "toras"} com medidas/secção incompletas. Confira os números abaixo antes de exportar:
+                  </p>
+                  <ul className="mt-1 list-inside list-disc space-y-0.5">
+                    {incompletas.map((tora, index) => <li key={`${tora.plaqueta}-${index}`}>{referenciaTora(tora)}</li>)}
+                  </ul>
+                </div>
+              )}
+              {duplicadas.length > 0 && (
+                <div>
+                  <p className="font-semibold">{duplicadas.length} {duplicadas.length === 1 ? "secção duplicada" : "secções duplicadas"}. Confira:</p>
+                  <ul className="mt-1 list-inside list-disc space-y-0.5">
+                    {duplicadas.map((tora, index) => <li key={`${tora.plaqueta}-${index}`}>{referenciaTora(tora)}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
       <p className="text-xs text-muted-foreground">
         Registros marcados como lançados são omitidos, inclusive em períodos sobrepostos.
