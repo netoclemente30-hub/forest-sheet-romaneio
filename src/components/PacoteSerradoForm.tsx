@@ -9,6 +9,8 @@ import { COMPRIMENTOS, autexSerradasQuery, calcularBitola, comoBitola, salvarPac
 import { torasQuery } from '@/lib/data';
 import { Checkbox } from './ui/checkbox';
 import type { SugestaoPacote } from '@/lib/pacote-de-toras';
+import { candidatasOrigem, resumoOrigens, sugerirOrigens, usosDasToras, type CandidataOrigem, type Disponibilidade } from '@/lib/toras-origem-pacote';
+import { dataHoraSerragem } from '@/lib/situacao-serragem';
 
 export function PacoteSerradoForm({ empresa, pacote, pacotes, sugestao, onSalvo, onCancelar }: { empresa:string; pacote?:PacoteSerrado | undefined; sugestao?:SugestaoPacote | undefined; pacotes:PacoteSerrado[]; onSalvo:()=>void; onCancelar:()=>void }) {
   const [id] = useState(()=>pacote?.id ?? crypto.randomUUID());
@@ -23,15 +25,23 @@ export function PacoteSerradoForm({ empresa, pacote, pacotes, sugestao, onSalvo,
   const [crv, setCrv] = useState(pacote?.crv_percentual?.toString() ?? "");
   const [pmfs, setPmfs] = useState(pacote?.pmfs ?? "");
   const [poa, setPoa] = useState(pacote?.poa ?? "");
-  const toras = (estoque.data ?? []).filter(t => t.empresa_id === empresa && !!t.publico_id);
-  const prefixo = (t: (typeof toras)[number]) => `Plaqueta ${t.plaqueta} · Árvore ${t.arvore} · ${t.especie ?? ""} · ${t.autex ?? ""}`;
-  const candidatas = toras.filter(t => origens.includes(t.publico_id!) ||
-    (!buscaOrigem ? sugestao?.plaquetas.includes(t.plaqueta) : prefixo(t).toLowerCase().includes(buscaOrigem.trim().toLowerCase())));
+  const [filtroEspecie, setFiltroEspecie] = useState("");
+  const [filtroAutex, setFiltroAutex] = useState("");
+  const [disponibilidade, setDisponibilidade] = useState<Disponibilidade>("todas");
+  const toras = estoque.data ?? [];
+  const usos = usosDasToras(pacotes, empresa, id);
+  const serradas = candidatasOrigem(toras, empresa, usos);
+  const filtradas = candidatasOrigem(toras, empresa, usos, { busca: buscaOrigem, especie: filtroEspecie, autex: filtroAutex, disponibilidade });
+  // Linked logs always stay visible so a filter never hides what will be saved.
+  const candidatas = [...serradas.filter(t => origens.includes(t.publico_id) && !filtradas.some(f => f.publico_id === t.publico_id)), ...filtradas];
+  const prefixo = (t: CandidataOrigem) => `Plaqueta ${t.plaqueta} · Árvore ${t.arvore}${t.secao ? `-${t.secao}` : ""} · ${t.especie ?? ""} · ${t.autex ?? ""}`;
+  const resumoOrigem = resumoOrigens(toras, empresa, origens);
   const [obs,setObs] = useState(pacote?.observacoes ?? '');
   const [especie,setEspecie] = useState(pacote?.itens[0]?.especie ?? sugestao?.especie ?? '');
   const nova = ():BitolaSerrada => ({especie,tipo_peca:'Viga',grossura:5,largura:15,distribuicao_pecas:Object.fromEntries(COMPRIMENTOS.map(c=>[c,0]))});
   const [itens,setItens] = useState<BitolaSerrada[]>(()=>pacote ? pacote.itens.map(comoBitola) : [nova()]);
   const [busy,setBusy] = useState(false);
+  const sugeridas = [...new Set([...serradas.filter(t => sugestao?.plaquetas.includes(t.plaqueta)).map(t => t.publico_id), ...sugerirOrigens(serradas, [especie, ...itens.map(i => i.especie)], autex)])].filter(x => !origens.includes(x));
   const resumo = itens.map(calcularBitola).reduce((r,i)=>({pecas:r.pecas+i.pecas,volume:r.volume+i.volume}),{pecas:0,volume:0});
   const comuns = [...new Set(pacotes.flatMap(p=>p.itens.map(i=>`${i.grossura}x${i.largura}`)))];
   const especies = [...new Set(pacotes.flatMap(p=>p.itens.map(i=>i.especie)))].sort();
@@ -65,17 +75,28 @@ export function PacoteSerradoForm({ empresa, pacote, pacotes, sugestao, onSalvo,
         <label className="text-sm">POA<Input value={poa} onChange={e => setPoa(e.target.value)} /></label>
         <label className="text-sm">CRV aplicado (%)<Input inputMode="decimal" value={crv} onChange={e => setCrv(e.target.value)} /></label>
       </div>
-      <Input aria-label="Buscar tora de origem" placeholder="Buscar por plaqueta, árvore, espécie ou AUTEX" value={buscaOrigem} onChange={e => setBuscaOrigem(e.target.value)} />
-      <div className="my-2 max-h-52 overflow-auto">
-        {candidatas.slice(0, Math.max(50, origens.length + 20)).map(t => {
-          const id = t.publico_id!;
+      {sugeridas.length > 0 && <div className="my-2 rounded-lg border border-primary bg-secondary p-3 text-sm">
+        <p>Sugestão: {sugeridas.length} tora(s) já serrada(s) e ainda sem pacote, da mesma espécie{autex.trim() ? " e AUTEX" : ""}. Nada é vinculado sem a sua confirmação.</p>
+        <Button type="button" size="sm" className="mt-2" onClick={() => setOrigens(o => [...new Set([...o, ...sugeridas])])}>Confirmar e vincular as {sugeridas.length} sugeridas</Button>
+      </div>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Input aria-label="Buscar tora de origem" placeholder="Buscar por plaqueta, árvore, espécie ou AUTEX" value={buscaOrigem} onChange={e => setBuscaOrigem(e.target.value)} />
+        <select aria-label="Disponibilidade das toras" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={disponibilidade} onChange={e => setDisponibilidade(e.target.value as Disponibilidade)}><option value="todas">Todas as toras serradas</option><option value="livres">Ainda sem pacote</option><option value="vinculadas">Já citadas em outro pacote</option></select>
+        <select aria-label="Filtrar toras por espécie" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={filtroEspecie} onChange={e => setFiltroEspecie(e.target.value)}><option value="">Todas as espécies</option>{[...new Set(serradas.map(t => (t.especie ?? "").trim()).filter(Boolean))].sort().map(e => <option key={e}>{e}</option>)}</select>
+        <select aria-label="Filtrar toras por AUTEX" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={filtroAutex} onChange={e => setFiltroAutex(e.target.value)}><option value="">Todas as AUTEX</option>{[...new Set(serradas.map(t => (t.autex ?? "").trim()).filter(Boolean))].sort().map(a => <option key={a}>{a}</option>)}</select>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Somente toras já serradas desta empresa, das mais antigas para as mais novas. A mesma tora pode ser citada em vários pacotes.</p>
+      <div className="my-2 max-h-60 overflow-auto">
+        {candidatas.slice(0, Math.max(80, origens.length + 40)).map(t => {
+          const id = t.publico_id;
           return <label className="flex items-center gap-2 border-b py-2 text-sm" key={id}>
             <Checkbox checked={origens.includes(id)} onCheckedChange={v => setOrigens(s => v === true ? [...new Set([...s, id])] : s.filter(x => x !== id))} />
-            {prefixo(t)}
+            <span className="min-w-0 flex-1 break-words">{prefixo(t)}<span className="block text-xs text-muted-foreground">Serrada em {dataHoraSerragem(t.serrada_em) ?? "—"}{sugeridas.includes(id) ? " · sugerida" : ""}{t.usos ? ` · já citada em ${t.usos} pacote(s)` : ""}</span></span>
           </label>;
         })}
-        {!candidatas.length && <p className="py-2 text-sm text-muted-foreground">Pesquise uma tora já sincronizada para vinculá-la.</p>}
+        {!candidatas.length && <p className="py-2 text-sm text-muted-foreground">Nenhuma tora serrada e sincronizada encontrada com esses filtros.</p>}
       </div>
+      <p className="text-sm">{resumoOrigem.quantidade} tora(s) vinculada(s){resumoOrigem.encontradas ? ` · ${resumoOrigem.volume.toFixed(4).replace(".", ",")} m³ em tora (referência, não soma ao volume do pacote)` : ""}</p>
     </details>
     <datalist id="autex-pacotes-serrados">{(autexCadastradas.data??[]).map(a=><option key={a.numero} value={a.numero} />)}</datalist>
     <datalist id="especies-serradas">{especies.map(e=><option key={e} value={e} />)}</datalist>

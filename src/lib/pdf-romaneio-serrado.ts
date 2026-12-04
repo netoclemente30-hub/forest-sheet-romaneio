@@ -2,6 +2,17 @@ import { adicionarLogoPdf } from "@/lib/logo-gestor";
 import { urlRastreioSerrado } from "./rastreabilidade-serrada";
 import type { ArquivoGerado } from './arquivo';
 import { COMPRIMENTOS, comoBitola, type CargaSerrada } from './madeira-serrada';
+import type { ToraOrigem } from './toras-origem-pacote';
+import { dataHoraSerragem } from './situacao-serragem';
+
+/** Optional annex rows: logs cited by each package. Informative only; never added to the load totals. */
+export function linhasOrigemCarga(carga: CargaSerrada, toras: readonly ToraOrigem[] = []) {
+  const porId = new Map(toras.filter(t => t.empresa_id === carga.empresa_id && !!t.publico_id).map(t => [t.publico_id, t]));
+  return [...carga.pacotes].sort((a,b) => a.numero.localeCompare(b.numero, 'pt-BR', {numeric:true})).flatMap(p =>
+    [...new Set(p.toras_origem ?? [])].flatMap(id => { const t = porId.get(id); return t ? [t] : []; })
+      .sort((a,b) => a.plaqueta - b.plaqueta)
+      .map(t => [p.numero, String(t.plaqueta), String(t.arvore), t.secao ?? '—', t.autex ?? '—', t.especie ?? '—', dataHoraSerragem(t.serrada_em) ?? '—']));
+}
 
 export function linhasCarga(carga: CargaSerrada) {
   const totais = Object.fromEntries(COMPRIMENTOS.map(c => [c, 0]));
@@ -21,7 +32,7 @@ export function linhasCarga(carga: CargaSerrada) {
   }
   return { linhas, totais, pecas, volume };
 }
-export async function gerarPdfRomaneioSerrado(carga: CargaSerrada, empresaNome: string): Promise<ArquivoGerado> {
+export async function gerarPdfRomaneioSerrado(carga: CargaSerrada, empresaNome: string, torasOrigem: readonly ToraOrigem[] = []): Promise<ArquivoGerado> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4', compress:true });
   const css = getComputedStyle(document.documentElement);
@@ -69,6 +80,22 @@ export async function gerarPdfRomaneioSerrado(carga: CargaSerrada, empresaNome: 
   if (y > 184) { doc.addPage(); y = 35; }
   doc.setDrawColor(line); doc.setTextColor(ink); doc.setFontSize(9); doc.setFont('helvetica','normal');
   ['Conferente da Serraria','Motorista Transportador','Recebedor/Cliente'].forEach((label,i)=>{ const x=15+i*94; doc.line(x,y,x+80,y); doc.text(label,x+40,y+5,{align:'center'}); });
+  const origem = linhasOrigemCarga(carga, torasOrigem);
+  if (origem.length) {
+    // Annex on its own page so the A4 manifest above keeps its exact layout and totals.
+    doc.addPage();
+    doc.setTextColor(ink); doc.setFont('helvetica','bold'); doc.setFontSize(12);
+    doc.text('ANEXO — TORAS DE ORIGEM DOS PACOTES', 10, 16);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text('Informativo e opcional: o volume das toras não é somado ao total da carga.', 10, 21);
+    autoTable(doc, {
+      startY:25, margin:{left:10,right:10,top:14,bottom:22}, theme:'grid',
+      styles:{fontSize:8,cellPadding:1.6,textColor:ink,lineColor:line,lineWidth:0.1},
+      headStyles:{fillColor:forest,textColor:paper,fontStyle:'bold'},
+      head:[['Pacote','Plaqueta','Árvore','Secção','AUTEX','Espécie','Serrada em']],
+      body:origem,
+    });
+  }
   const pages = doc.getNumberOfPages();
   for (let p=1;p<=pages;p++) { doc.setPage(p); doc.setTextColor(ink); doc.setFontSize(8); doc.text(`${empresaNome} · ${carga.numero_carga}`,10,202); doc.text(`${p} / ${pages}`,287,202,{align:'right'}); }
   return { blob:doc.output('blob'), nome:`romaneio-madeira-serrada-${carga.numero_carga.replace(/[^\p{L}\p{N}-]/gu,'-')}.pdf` };

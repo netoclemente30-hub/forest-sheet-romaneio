@@ -95,3 +95,61 @@ export function gradeUTM(
     });
   return linhas;
 }
+
+export type Eixo = "lat" | "lon";
+const HEMISFERIOS: Record<string, { eixo: Eixo; sinal: 1 | -1 }> = {
+  N: { eixo: "lat", sinal: 1 },
+  S: { eixo: "lat", sinal: -1 },
+  E: { eixo: "lon", sinal: 1 },
+  L: { eixo: "lon", sinal: 1 },
+  W: { eixo: "lon", sinal: -1 },
+  O: { eixo: "lon", sinal: -1 },
+};
+/** Reads decimal degrees (DD) or degrees-minutes-seconds (DMS/GMS), e.g. -10,5 or 10°30'00"S. */
+export function parseCoordenada(entrada: string | number, eixo: Eixo): number {
+  const limite = eixo === "lat" ? 90 : 180;
+  const nome = eixo === "lat" ? "Latitude" : "Longitude";
+  const conferir = (v: number) => {
+    if (!Number.isFinite(v) || Math.abs(v) > limite) throw new Error(`${nome} fora do intervalo.`);
+    return v;
+  };
+  if (typeof entrada === "number") return conferir(entrada);
+  const texto = String(entrada ?? "")
+    .trim()
+    .toUpperCase();
+  if (!texto) throw new Error(`${nome} não informada.`);
+  const letras = texto.match(/[A-Z]/g) ?? [];
+  if (letras.length > 1) throw new Error(`${nome} inválida: use um único hemisfério.`);
+  const hemisferio = letras[0] ? HEMISFERIOS[letras[0]] : undefined;
+  if (letras[0] && (!hemisferio || hemisferio.eixo !== eixo))
+    throw new Error(`${nome} inválida: hemisfério ${letras[0]} não corresponde.`);
+  const corpo = texto.replace(/[A-Z]/g, " ").replace(/(\d),(\d)/g, "$1.$2");
+  if (/[^\d.\s°º'"′″’”:\-+]/.test(corpo)) throw new Error(`${nome} inválida.`);
+  const negativo = /^\s*-/.test(corpo);
+  if ((corpo.match(/-/g) ?? []).length > (negativo ? 1 : 0)) throw new Error(`${nome} inválida.`);
+  const partes = (corpo.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (!partes.length || partes.length > 3) throw new Error(`${nome} inválida.`);
+  const [graus = 0, minutos = 0, segundos = 0] = partes;
+  if (partes.length > 1) {
+    if (!Number.isInteger(graus) || (partes.length === 3 && !Number.isInteger(minutos)))
+      throw new Error(`${nome} inválida: só a última parte aceita decimais.`);
+    if (minutos >= 60 || segundos >= 60)
+      throw new Error(`${nome} inválida: minutos/segundos ≥ 60.`);
+  }
+  const valor = graus + minutos / 60 + segundos / 3600;
+  if (hemisferio && negativo)
+    throw new Error(`${nome} inválida: use sinal ou hemisfério, não ambos.`);
+  return conferir(valor * (hemisferio ? hemisferio.sinal : negativo ? -1 : 1));
+}
+/** Formats decimal degrees as DMS with hemisphere, e.g. 10°30'00.00"S. */
+export function formatarDMS(valor: number, eixo: Eixo, casas = 2): string {
+  parseCoordenada(valor, eixo);
+  const f = 10 ** casas;
+  let total = Math.round(Math.abs(valor) * 3600 * f) / f;
+  const graus = Math.floor(total / 3600);
+  total -= graus * 3600;
+  const minutos = Math.floor(total / 60);
+  const segundos = total - minutos * 60;
+  const h = eixo === "lat" ? (valor < 0 ? "S" : "N") : valor < 0 ? "W" : "E";
+  return `${graus}°${String(minutos).padStart(2, "0")}'${segundos.toFixed(casas).padStart(casas + 3, "0")}"${h}`;
+}

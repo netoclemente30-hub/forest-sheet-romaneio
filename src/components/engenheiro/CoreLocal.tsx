@@ -13,10 +13,15 @@ import {
   censoSchema,
   chaveArvore,
   medidas,
+  observacoesDe,
+  OBSERVACOES,
+  ROTULO_OBSERVACAO,
+  ROTULO_CLASSIFICACAO,
   type Censo,
+  type Observacao,
 } from "@/lib/engenheiro/inventario";
 import { importarCamada, avaliarCenso } from "@/lib/engenheiro/camadas";
-import { paraUTM, deUTM } from "@/lib/engenheiro/gis";
+import { paraUTM, deUTM, parseCoordenada, formatarDMS } from "@/lib/engenheiro/gis";
 import { resumo, sugerirSementes } from "@/lib/engenheiro/triagem";
 import {
   linhasIF100,
@@ -24,6 +29,9 @@ import {
   previaTabela,
   csvIF100,
   exportarGeo,
+  kmlProjeto,
+  kmzProjeto,
+  csvInventario,
 } from "@/lib/engenheiro/intercambio";
 import { salvarArquivo } from "@/lib/arquivo";
 import { gerarRelatorioDocx } from "@/lib/engenheiro/relatorioDocx";
@@ -139,12 +147,18 @@ export function CoreLocal({ aba }: { aba: string }) {
   async function importar(file: File, tipo: "censo" | "especies" | Camada["tipo"]) {
     if (!p) throw new Error("Selecione o projeto.");
     if (file.size > 20 * 1024 * 1024) throw new Error("Limite por arquivo: 20 MB.");
-    const texto = await file.text();
+    const planilha = /\.xlsx?$/i.test(file.name);
+    const texto = planilha ? "" : await file.text();
     let novo: Estado;
     let erros: string[] = [];
     if (tipo === "censo" || tipo === "especies") {
-      const pre = await previaTabela(texto, tipo, p);
+      const pre = await previaTabela(planilha ? await file.arrayBuffer() : texto, tipo, p, {
+        especies: s.especies.filter((e) => e.projetoId === p.id),
+        uts: s.uts.filter((u) => u.projetoId === p.id),
+      });
       erros = pre.erros;
+      // Species are keyed by code: an imported code replaces the existing record.
+      const codigos = new Set(tipo === "especies" ? pre.dados.map((d) => d["codigo"]) : []);
       novo =
         tipo === "censo"
           ? {
@@ -157,7 +171,7 @@ export function CoreLocal({ aba }: { aba: string }) {
           : {
               ...s,
               especies: [
-                ...s.especies,
+                ...s.especies.filter((e) => e.projetoId !== p.id || !codigos.has(e.codigo)),
                 ...pre.dados.map((d) => ({ ...d, projetoId: p.id }) as Estado["especies"][number]),
               ],
             };
@@ -199,7 +213,9 @@ export function CoreLocal({ aba }: { aba: string }) {
       <input
         aria-label={`Importar ${tipo}`}
         type="file"
-        accept={tipo === "censo" || tipo === "especies" ? ".csv,.json" : ".geojson,.json,.kml"}
+        accept={
+          tipo === "censo" || tipo === "especies" ? ".csv,.json,.xlsx,.xls" : ".geojson,.json,.kml"
+        }
         onChange={(e) => {
           const f = e.target.files?.[0];
           setPrevia(null);
@@ -458,9 +474,11 @@ export function CoreLocal({ aba }: { aba: string }) {
           />
           {upload("censo")}
           <p className="text-xs">
-            Importação: ut (ID), faixaPicada, numeroArvore, especieId (código), capCm ou dapCm,
-            alturaComercialM, qualidadeFuste, cipos, ocoAparente, destinacao, latitude/longitude ou
-            x/y/zona. Booleanos explícitos true/false. Prévia das últimas 10 linhas.
+            Importação CSV, Excel ou JSON: UT (ID ou nome), faixa/picada, árvore, espécie (código
+            ou nome já cadastrado), CAP ou DAP, altura comercial, qualidade do fuste, observações
+            (oco; cipó; caída; medida baixa — várias separadas por ponto e vírgula), plaqueta,
+            classificação, latitude/longitude em graus decimais ou GMS ({`10°30'00"S`}), ou x/y/zona
+            UTM. Prévia das últimas 10 linhas; nada é salvo antes da confirmação.
           </p>
           <div className="overflow-auto">
             <table className="w-full text-sm">
@@ -469,7 +487,8 @@ export function CoreLocal({ aba }: { aba: string }) {
                   <th>UT / Árvore</th>
                   <th>DAP cm</th>
                   <th>Volume m³</th>
-                  <th>Destinação / alertas</th>
+                  <th>Observações</th>
+                  <th>Classificação florestal / alertas</th>
                 </tr>
               </thead>
               <tbody>
@@ -483,9 +502,15 @@ export function CoreLocal({ aba }: { aba: string }) {
                       <td>{a.dapCm.toFixed(2)}</td>
                       <td>{a.volume.toFixed(4)}</td>
                       <td>
-                        {a.destinacao} {a.alertas.join("; ")}
+                        {observacoesDe(a)
+                          .map((o) => ROTULO_OBSERVACAO[o])
+                          .join("; ") || "—"}
+                        {a.plaqueta ? ` · Plaqueta ${a.plaqueta}` : ""}
+                      </td>
+                      <td>
+                        {ROTULO_CLASSIFICACAO[a.destinacao]} {a.alertas.join("; ")}
                         <select
-                          aria-label={`Alterar destinação da árvore ${a.numeroArvore}`}
+                          aria-label={`Alterar classificação da árvore ${a.numeroArvore}`}
                           className="block border rounded p-2"
                           value={
                             s.censo.find(
@@ -706,6 +731,45 @@ export function CoreLocal({ aba }: { aba: string }) {
           >
             Exportar GeoJSON
           </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              tentar(() =>
+                exportar(
+                  "projeto.kml",
+                  new Blob([kmlProjeto(s, p.id)], { type: "application/vnd.google-earth.kml+xml" }),
+                ),
+              )
+            }
+          >
+            Exportar KML
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              tentar(async () =>
+                exportar(
+                  "projeto.kmz",
+                  new Blob([await kmzProjeto(s, p.id)], { type: "application/vnd.google-earth.kmz" }),
+                ),
+              )
+            }
+          >
+            Exportar KMZ
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              tentar(() =>
+                exportar(
+                  "inventario-completo.csv",
+                  new Blob([csvInventario(s, p)], { type: "text/csv;charset=utf-8" }),
+                ),
+              )
+            }
+          >
+            Exportar CSV do inventário
+          </Button>
         </>
       )}
       {aba === "sincronizacao" && (
@@ -763,9 +827,8 @@ function Coletor({
   const [v, setV] = useState<Record<string, string>>({
       destinacao: "CORTE",
       qualidadeFuste: "1",
-      cipos: "false",
-      ocoAparente: "false",
     }),
+    [obs, setObs] = useState<Observacao[]>([]),
     [erro, setErro] = useState(""),
     [modo, setModo] = useState("latlon"),
     [busy, setBusy] = useState(false);
@@ -786,9 +849,12 @@ function Coletor({
     const coord =
       modo === "utm"
         ? deUTM(Number(v["x"]), Number(v["y"]), p.zona, p.hemisferio)
-        : { latitude: Number(v["latitude"]), longitude: Number(v["longitude"]) };
+        : {
+            latitude: parseCoordenada(v["latitude"] ?? "", "lat"),
+            longitude: parseCoordenada(v["longitude"] ?? "", "lon"),
+          };
     const u = paraUTM(coord, p.zona, p.hemisferio);
-    preview = `DAP ${dap.toFixed(2)} cm · G ${m.areaBasal.toFixed(4)} m² · V ${m.volume.toFixed(4)} m³ · Lat/Lon ${coord.latitude.toFixed(6)}, ${coord.longitude.toFixed(6)} · UTM ${u.x.toFixed(2)} / ${u.y.toFixed(2)}`;
+    preview = `DAP ${dap.toFixed(2)} cm · G ${m.areaBasal.toFixed(4)} m² · V ${m.volume.toFixed(4)} m³ · Lat/Lon ${coord.latitude.toFixed(6)}, ${coord.longitude.toFixed(6)} (${formatarDMS(coord.latitude, "lat")} ${formatarDMS(coord.longitude, "lon")}) · UTM ${u.x.toFixed(2)} / ${u.y.toFixed(2)}`;
     arvore = censoSchema.parse({
       ut,
       faixaPicada: v["faixaPicada"],
@@ -797,8 +863,13 @@ function Coletor({
       dapCm: dap,
       alturaComercialM: Number(v["alturaComercialM"]),
       qualidadeFuste: Number(v["qualidadeFuste"]),
-      cipos: v["cipos"] === "true",
-      ocoAparente: v["ocoAparente"] === "true",
+      cipos: obs.includes("CIPO"),
+      ocoAparente: obs.includes("OCO"),
+      ...(obs.length ? { observacoes: OBSERVACOES.filter((o) => obs.includes(o)) } : {}),
+      ...(obs.includes("CAIDA_EMPLAQUETADA") ? { plaqueta: v["plaqueta"] } : {}),
+      ...(obs.includes("MEDIDA_BAIXA") && v["alturaMedicaoM"]?.trim()
+        ? { alturaMedicaoM: Number(v["alturaMedicaoM"].replace(",", ".")) }
+        : {}),
       destinacao: v["destinacao"],
       ...coord,
     });
@@ -874,7 +945,8 @@ function Coletor({
         setBusy(true);
         void onSalvar(arvore)
           .then(() => {
-            setV({ ...v, numeroArvore: "" });
+            setV({ ...v, numeroArvore: "", plaqueta: "", alturaMedicaoM: "" });
+            setObs([]);
             setErro("");
           })
           .catch((e) => setErro(e.message))
@@ -894,19 +966,44 @@ function Coletor({
       {campo("dapCm", "DAP (cm)", "number")}
       {campo("alturaComercialM", "Altura comercial (m)", "number")}
       {select("qualidadeFuste", "Qualidade do fuste", enumOpts(["1", "2", "3"]))}
-      {select("cipos", "Cipós", [
-        { id: "true", nome: "Sim" },
-        { id: "false", nome: "Não" },
-      ])}
-      {select("ocoAparente", "Oco aparente", [
-        { id: "true", nome: "Sim" },
-        { id: "false", nome: "Não" },
-      ])}
       {select(
         "destinacao",
-        "Destinação solicitada",
-        enumOpts(["CORTE", "PORTA_SEMENTE", "REMANESCENTE", "PROIBIDA_APP"]),
+        "Classificação florestal",
+        Object.entries(ROTULO_CLASSIFICACAO).map(([id, nome]) => ({ id, nome })),
       )}
+      <fieldset className="col-span-full grid gap-2 rounded border p-3 text-sm sm:grid-cols-2">
+        <legend className="px-1 font-semibold">Observações (marque todas que se aplicam)</legend>
+        {OBSERVACOES.map((o) => (
+          <label key={o} className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={obs.includes(o)}
+              onChange={(ev) =>
+                setObs(ev.target.checked ? [...obs, o] : obs.filter((x) => x !== o))
+              }
+            />
+            {ROTULO_OBSERVACAO[o]}
+          </label>
+        ))}
+        {obs.includes("CAIDA_EMPLAQUETADA") && campo("plaqueta", "Plaqueta da árvore caída")}
+        {obs.includes("MEDIDA_BAIXA") && (
+          <label className="grid gap-1">
+            Altura em que o DAP foi medido (m, opcional, até 1,30)
+            <input
+              inputMode="decimal"
+              className="min-h-11 border rounded px-3 bg-background"
+              value={v["alturaMedicaoM"] ?? ""}
+              onChange={(ev) => setV({ ...v, alturaMedicaoM: ev.target.value })}
+            />
+          </label>
+        )}
+        {obs.includes("MEDIDA_BAIXA") && (
+          <p className="col-span-full text-xs">
+            Medida baixa: digite o DAP medido diretamente; ele não é recalculado pelo CAP.
+          </p>
+        )}
+      </fieldset>
       <label>
         Coordenadas
         <select
@@ -917,7 +1014,7 @@ function Coletor({
             setV({ ...v, x: "", y: "", latitude: "", longitude: "" });
           }}
         >
-          <option value="latlon">Lat/Lon WGS84</option>
+          <option value="latlon">Lat/Lon WGS84 — graus decimais ou GMS</option>
           <option value="utm">UTM SIRGAS 2000 — zona do projeto</option>
         </select>
       </label>
@@ -979,13 +1076,17 @@ function Coletor({
         </>
       ) : (
         <>
-          {campo("latitude", "Latitude", "number")}
-          {campo("longitude", "Longitude", "number")}
+          {campo("latitude", "Latitude")}
+          {campo("longitude", "Longitude")}
+          <p className="col-span-full text-xs">
+            Aceita graus decimais (-10,5) ou graus, minutos e segundos ({`10°30'00"S`} ·{" "}
+            {`63°12'00"W`}).
+          </p>
         </>
       )}
       <p className="col-span-full text-sm">{preview}</p>
       <p className="col-span-full text-sm" role="status">
-        Destinação efetiva: {destino || "Preencha a ficha"}
+        Classificação efetiva: {destino || "Preencha a ficha"}
       </p>
       <Button disabled={busy || !arvore}>Salvar árvore localmente</Button>
       {erro && (
