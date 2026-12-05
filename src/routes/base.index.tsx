@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { arvoresQuery, autexQuery, torasQuery, type Arvore } from "@/lib/data";
 import { fmtM3 } from "@/lib/volume";
@@ -15,6 +15,7 @@ import { Pencil, Trash2, FileUp, Map as MapIcon, ChevronRight } from "lucide-rea
 import { fila } from '@/lib/offline/fila';
 import { capturarLog } from '@/lib/registro';
 import { guardarRascunho } from '@/lib/offline/rascunho';
+import { lerTorasVirtuais, type ToraVirtual } from "@/lib/toras-virtuais";
 
 export const Route = createFileRoute("/base/")({
   staticData: { sitemap: false },
@@ -48,6 +49,28 @@ function BasePage() {
   const [editando, setEditando] = useState<Arvore | null>(null);
   const [form, setForm] = useState({ numero: "", nome_vulgar: "", nome_cientifico: "", cap: "", dap: "", altura: "", volume: "", categoria: "", picada: "", autex: "" });
   const [busyArvore, setBusyArvore] = useState(false);
+  const [virtuais, setVirtuais] = useState<ToraVirtual[]>([]);
+
+  useEffect(() => {
+    const atualizar = () => {
+      const pares = new Map<string, { empresa: string; autex: string }>();
+      for (const a of arvores.data ?? []) if (a.empresa_id && a.autex) pares.set(JSON.stringify([a.empresa_id, a.autex]), { empresa: a.empresa_id, autex: a.autex });
+      setVirtuais([...pares.values()].flatMap(({ empresa, autex }) => lerTorasVirtuais(empresa, autex).filter((t) => t.empresaId === empresa && t.autex === autex)));
+    };
+    atualizar();
+    window.addEventListener("focus", atualizar);
+    window.addEventListener("storage", atualizar);
+    return () => { window.removeEventListener("focus", atualizar); window.removeEventListener("storage", atualizar); };
+  }, [arvores.data]);
+
+  const volumesVirtuais = useMemo(() => {
+    const volumes = new Map<string, number>();
+    for (const t of virtuais) {
+      const chave = JSON.stringify([t.empresaId, t.autex, t.arvore]);
+      if (Number.isFinite(t.volumeProjetado) && t.volumeProjetado > 0) volumes.set(chave, (volumes.get(chave) ?? 0) + t.volumeProjetado);
+    }
+    return volumes;
+  }, [virtuais]);
 
   function abrirEdicao(a: Arvore) {
     if (!isAdmin) return;
@@ -211,6 +234,7 @@ function BasePage() {
       <div className="bg-card border rounded-xl divide-y">
         {lista.slice(0, lim).map((a) => {
           const ve = volExpl.get(chaveArvore(a.numero, a.autex));
+          const vv = volumesVirtuais.get(JSON.stringify([a.empresa_id, a.autex, a.numero]));
           return (
             <div key={a.id} className="p-3">
               <div className="flex items-center gap-3">
@@ -232,11 +256,19 @@ function BasePage() {
                   </div>
                 )}
               </div>
+              <div className="mt-1 ml-[4.25rem] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
               {ve !== undefined && (
-                <div className="mt-1 ml-[4.25rem] text-xs text-success font-semibold">
+                <div className="text-success">
                   ☑ Explorada · {fmtM3(ve)} m³ ({a.volume ? Math.round((ve / Number(a.volume)) * 100) : 0}% aproveitamento)
                 </div>
               )}
+              {vv !== undefined && (
+                <div className="text-amber-700 dark:text-yellow-300">
+                  Virtual · {fmtM3(vv)} m³ ({Number(a.volume) > 0 ? `${Math.round(vv / Number(a.volume) * 100)}% do volume da Base` : "percentual indisponível"})
+                  {ve !== undefined && Number(a.volume) > 0 && ` · Real + virtual: ${Math.round((ve + vv) / Number(a.volume) * 100)}% projetado`}
+                </div>
+              )}
+              </div>
             </div>
           );
         })}
