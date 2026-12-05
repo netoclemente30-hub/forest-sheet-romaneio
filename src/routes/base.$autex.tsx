@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { ArrowLeft, Archive, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Archive, RotateCcw, Plus, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
-import { arvoresQuery, autexQuery } from "@/lib/data";
+import { arvoresQuery, autexQuery, torasQuery } from "@/lib/data";
 import { LimitesAutex } from "@/components/LimitesAutex";
 import { useFilaOffline } from "@/hooks/useFilaOffline";
 import { projetarDados } from "@/lib/offline/projecao";
@@ -15,6 +15,9 @@ import { estaOnline } from "@/lib/offline/sync";
 import { fmtM3 } from "@/lib/volume";
 import { fila } from '@/lib/offline/fila';
 import { capturarLog } from '@/lib/registro';
+import { exportarTorasVirtuais, lerTorasVirtuais, salvarTorasVirtuais, sugerirToraVirtual, type ToraVirtual } from "@/lib/toras-virtuais";
+import { salvarArquivo } from "@/lib/arquivo";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/base/$autex")({
   staticData: { sitemap: false },
@@ -34,17 +37,34 @@ export const Route = createFileRoute("/base/$autex")({
 function ManejoPage() {
   const { autex: numero } = Route.useParams();
   const arvores = useQuery(arvoresQuery);
+  const toras = useQuery(torasQuery);
   const autex = useQuery(autexQuery);
   const { isAdmin: adminEmpresa, isSuperAdmin, papel, empresaId } = useAuth();
   const isAdmin = adminEmpresa || isSuperAdmin;
   const qc = useQueryClient();
-  const [aba] = useState<"ficha">("ficha");
+  const [aba, setAba] = useState<"ficha" | "sugeridas">("ficha");
+  const [virtuais, setVirtuais] = useState<ToraVirtual[]>([]);
+  const [percentual, setPercentual] = useState(70);
+  const [especie, setEspecie] = useState("todas");
+  const [minPct, setMinPct] = useState(0);
   const [busy, setBusy] = useState(false);
   const pendentes = useFilaOffline();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const manejo = projetarDados("autex", autex.data ?? [], pendentes.itens, empresa).find(a => a.numero === numero && a.empresa_id === empresa);
   const lista = useMemo(() => (arvores.data ?? []).filter((a) => a.autex === numero && a.empresa_id === empresa).sort((a, b) => a.numero - b.numero), [arvores.data, numero, empresa]);
   const encerrado = manejo?.encerrado ?? false;
+
+  useEffect(() => { if (empresa) setVirtuais(lerTorasVirtuais(empresa, numero)); }, [empresa, numero]);
+  function guardarVirtuais(proximas: ToraVirtual[]) { if (!empresa) return; setVirtuais(proximas); salvarTorasVirtuais(empresa, numero, proximas); }
+  function novaSecao(a: typeof lista[number]) {
+    if (!empresa) return;
+    const v = sugerirToraVirtual(a, toras.data ?? [], virtuais, percentual, empresa);
+    if (!v) { toast.info("Aproveitamento já foi atingido pelas toras físicas e/ou sugestões existentes."); return; }
+    guardarVirtuais([...virtuais, v]); toast.success(`Seção virtual ${v.secao} sugerida. Ela não entra no estoque físico.`);
+  }
+  const especies = useMemo(() => [...new Set(virtuais.map((t) => t.especie))].sort((a, b) => a.localeCompare(b, "pt-BR")), [virtuais]);
+  const sugeridas = useMemo(() => virtuais.filter((t) => (especie === "todas" || t.especie === especie) && t.percentualProjetado >= minPct).sort((a, b) => a.percentualProjetado - b.percentualProjetado || a.especie.localeCompare(b.especie, "pt-BR") || a.arvore - b.arvore), [virtuais, especie, minPct]);
+  const volumeReal = useMemo(() => (toras.data ?? []).filter((t) => t.autex === numero).reduce((s, t) => s + Number(t.volume ?? 0), 0), [toras.data, numero]);
 
   async function alternarEncerrado() {
     if (!isAdmin) return;
@@ -76,11 +96,13 @@ function ManejoPage() {
       </header>
 
       {manejo && <LimitesAutex key={manejo.empresa_id + manejo.numero} autex={manejo} podeEditar={pode(papel, "base_importar")} />}
-      {aba === "ficha" && (
+      <Tabs value={aba} onValueChange={(v) => setAba(v as typeof aba)}>
+        <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="ficha">Árvores e seções</TabsTrigger><TabsTrigger value="sugeridas">Toras sugeridas ({virtuais.length})</TabsTrigger></TabsList>
+      <TabsContent value="ficha" className="mt-4">
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="border-b p-3 text-sm text-muted-foreground">Esta ficha permanece vinculada à AUTEX {numero}, inclusive depois do encerramento.</div>
           <div className="divide-y">
-            {lista.map((a) => <div key={a.id} className="p-3">
+            {lista.map((a) => { const fisicas = (toras.data ?? []).filter((t) => t.arvore === a.numero && t.autex === a.autex); const virt = virtuais.filter((t) => t.arvore === a.numero && t.autex === a.autex); return <div key={a.id} className="p-3">
               <div className="flex items-start gap-3">
                 <div className="w-14 shrink-0 font-display text-xl font-bold">{a.numero}</div>
                 <div className="min-w-0 flex-1"><div className="font-semibold">{a.nome_vulgar}</div>{a.nome_cientifico && <div className="text-xs italic text-muted-foreground">{a.nome_cientifico}</div>}<div className="text-xs text-muted-foreground">Picada {a.picada ?? "—"} · CAP {a.cap ?? "—"} · DAP {a.dap ?? "—"} · H {a.altura ?? "—"} m</div></div>
@@ -88,13 +110,22 @@ function ManejoPage() {
               </div>
               <div className="ml-[4.25rem] mt-1 text-xs">
                 {a.abatida_em && <div className="font-semibold text-destructive">Abatida em {new Date(a.abatida_em).toLocaleString("pt-BR")}</div>}
+                <details className="mt-2 rounded border p-2"><summary className="cursor-pointer font-medium">Ver seções da árvore ({fisicas.length} física(s) · {virt.length} virtual(is))</summary><div className="mt-2 space-y-1">{fisicas.map((t) => <div key={t.id}>Seção {t.secao ?? "sem seção"} · <b>REAL</b> · {fmtM3(Number(t.volume ?? 0))}</div>)}{virt.map((t) => <div key={t.id} className="rounded bg-amber-100 px-2 py-1 text-amber-900">Seção {t.secao} · <b>VIRTUAL</b> · {fmtM3(t.volumeProjetado)} · {t.percentualProjetado}% projetado</div>)}{!fisicas.length && !virt.length && <div className="text-muted-foreground">Nenhuma seção registrada.</div>}</div></details>
+                <div className="mt-2"><Button size="sm" variant="outline" onClick={() => novaSecao(a)}><Plus /> Nova seção virtual</Button></div>
               </div>
-            </div>)}
+            </div>})}
           </div>
           {arvores.isLoading && <div className="p-4 text-sm text-muted-foreground">Carregando ficha…</div>}
           {!arvores.isLoading && !lista.length && <div className="p-4 text-sm text-muted-foreground">Nenhuma árvore vinculada a esta AUTEX.</div>}
         </section>
-      )}
+      </TabsContent>
+      <TabsContent value="sugeridas" className="mt-4 space-y-3">
+        <section className="rounded-xl border bg-card p-3 space-y-3"><div><div className="font-semibold">Sugerir medidas estimadas</div><p className="text-xs text-muted-foreground">Usa inventário da árvore e, quando houver, as medidas das seções físicas. Esta simulação é local e não oficial.</p></div><label className="block text-sm">Aproveitamento projetado: <b>{percentual}%</b><input className="mt-2 block w-full" type="range" min="1" max="100" value={percentual} onChange={(e) => setPercentual(Number(e.target.value))} /></label><p className="text-xs text-muted-foreground">Escolha o percentual e toque em “Nova seção virtual” na árvore desejada.</p></section>
+        <section className="rounded-xl border bg-card p-3 space-y-2"><div className="font-semibold">Filtros e relatório gerencial</div><div className="grid gap-2 sm:grid-cols-3"><label className="text-xs">Espécie<select className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={especie} onChange={(e) => setEspecie(e.target.value)}><option value="todas">Todas</option>{especies.map((e) => <option key={e}>{e}</option>)}</select></label><label className="text-xs">AUTEX<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={numero} disabled /></label><label className="text-xs">Percentual mínimo<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" type="number" min="0" max="100" value={minPct} onChange={(e) => setMinPct(Number(e.target.value) || 0)} /></label></div><div className="text-xs text-muted-foreground">Totais separados: real {fmtM3(volumeReal)} · virtual {fmtM3(sugeridas.reduce((s, t) => s + t.volumeProjetado, 0))}</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={!sugeridas.length} onClick={() => void exportarTorasVirtuais(sugeridas, "excel", volumeReal).then(salvarArquivo)}><FileSpreadsheet /> Excel</Button><Button variant="outline" disabled={!sugeridas.length} onClick={() => void exportarTorasVirtuais(sugeridas, "pdf", volumeReal).then(salvarArquivo)}><FileText /> PDF</Button></div></section>
+        <div className="rounded-xl border bg-card divide-y">{sugeridas.map((t) => <div key={t.id} className="p-3 flex gap-3"><div className="font-display text-xl font-bold">{t.arvore}-{t.secao}</div><div className="min-w-0 flex-1"><div className="font-semibold">{t.especie} <span className="text-amber-700">· VIRTUAL</span></div><div className="text-xs text-muted-foreground">AUTEX {t.autex} · {t.percentualProjetado}% projetado · {fmtM3(t.volumeProjetado)} m³ · C {t.comprimento} m</div></div><Button size="sm" variant="ghost" aria-label={`Remover sugestão ${t.secao}`} onClick={() => guardarVirtuais(virtuais.filter((v) => v.id !== t.id))}>Remover</Button></div>)}{!sugeridas.length && <div className="p-4 text-sm text-muted-foreground">Nenhuma seção virtual sugerida para estes filtros.</div>}</div>
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">As toras virtuais permanecem separadas das toras físicas: não alteram estoque, saldo ambiental, créditos florestais, SINAFLOR, romaneios ou documentos oficiais.</p>
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }
