@@ -16,7 +16,8 @@ import { fmtM3 } from "@/lib/volume";
 import { fila } from '@/lib/offline/fila';
 import { capturarLog } from '@/lib/registro';
 import { exportarTorasVirtuais, exportarVirtuaisSinaflor, lerTorasVirtuais, salvarTorasVirtuais, sugerirToraVirtual, type ToraVirtual } from "@/lib/toras-virtuais";
-import { salvarArquivo } from "@/lib/arquivo";
+import { salvarArquivo, type ArquivoGerado } from "@/lib/arquivo";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/base/$autex")({
@@ -48,6 +49,8 @@ function ManejoPage() {
   const [especie, setEspecie] = useState("todas");
   const [minPct, setMinPct] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [arquivo, setArquivo] = useState<ArquivoGerado | null>(null);
+  const [gerando, setGerando] = useState(false);
   const pendentes = useFilaOffline();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const manejo = projetarDados("autex", autex.data ?? [], pendentes.itens, empresa).find(a => a.numero === numero && a.empresa_id === empresa);
@@ -65,6 +68,21 @@ function ManejoPage() {
   const especies = useMemo(() => [...new Set(virtuais.map((t) => t.especie))].sort((a, b) => a.localeCompare(b, "pt-BR")), [virtuais]);
   const sugeridas = useMemo(() => virtuais.filter((t) => (especie === "todas" || t.especie === especie) && t.percentualProjetado >= minPct).sort((a, b) => a.percentualProjetado - b.percentualProjetado || a.especie.localeCompare(b.especie, "pt-BR") || a.arvore - b.arvore), [virtuais, especie, minPct]);
   const volumeReal = useMemo(() => (toras.data ?? []).filter((t) => t.autex === numero).reduce((s, t) => s + Number(t.volume ?? 0), 0), [toras.data, numero]);
+
+  async function prepararArquivo(formato: "csv" | "excel" | "pdf") {
+    if (!sugeridas.length) { toast.error(virtuais.length ? "Nenhuma sugestão passou pelos filtros. Confira espécie e percentual." : "Crie uma seção virtual antes de exportar."); return; }
+    if (formato === "csv" && (!empresa || !toras.data)) { toast.error("Selecione a empresa e carregue as toras físicas antes de exportar o CSV."); return; }
+    setGerando(true);
+    try {
+      if (formato === "csv") {
+        const conflito = sugeridas.find(v => toras.data?.some(t => t.empresa_id === empresa && t.autex === v.autex && t.arvore === v.arvore && (t.secao ?? "").trim().toUpperCase() === v.secao.trim().toUpperCase()));
+        if (conflito) throw new Error(`A árvore ${conflito.arvore}, seção ${conflito.secao}, já possui tora física. Confira antes de exportar.`);
+      }
+      const resultado = formato === "csv" ? exportarVirtuaisSinaflor(sugeridas, empresa!, numero) : await exportarTorasVirtuais(sugeridas, formato, volumeReal);
+      setArquivo(resultado);
+    } catch (erro) { toast.error(erro instanceof Error ? erro.message : "Não foi possível gerar o arquivo."); }
+    finally { setGerando(false); }
+  }
 
   async function alternarEncerrado() {
     if (!isAdmin) return;
@@ -125,13 +143,14 @@ function ManejoPage() {
         </section>
       </TabsContent>
       <TabsContent value="sugeridas" className="mt-4 space-y-3">
-        <div className="rounded-xl border border-amber-400 bg-amber-50 p-3 text-amber-950 space-y-2"><p className="text-sm font-semibold">Exportar estimativas para SINAFLOR</p><p className="text-xs">As medidas são estimadas, não aferidas. Confira se o órgão ambiental aceita essas informações antes de importá-las.</p><Button variant="outline" disabled={!sugeridas.length || !empresa || !toras.data} onClick={() => { try { if (!empresa) return; const conflito = sugeridas.find(v => toras.data?.some(t => t.empresa_id === empresa && t.autex === v.autex && t.arvore === v.arvore && (t.secao ?? "").trim().toUpperCase() === v.secao.trim().toUpperCase())); if (conflito) throw new Error(`A árvore ${conflito.arvore}, seção ${conflito.secao}, já possui tora física. Confira antes de exportar.`); void salvarArquivo(exportarVirtuaisSinaflor(sugeridas, empresa, numero)).catch(() => toast.error("Não foi possível salvar o CSV.")); } catch (erro) { toast.error(erro instanceof Error ? erro.message : "Não foi possível gerar o CSV."); } }}><FileSpreadsheet /> CSV SINAFLOR · {sugeridas.length} seção(ões)</Button></div>
+        <div className="rounded-xl border border-amber-400 bg-amber-50 p-3 text-amber-950 space-y-2"><p className="text-sm font-semibold">Exportar estimativas para SINAFLOR</p><p className="text-xs">As medidas são estimadas, não aferidas. Confira se o órgão ambiental aceita essas informações antes de importá-las.</p><Button variant="outline" disabled={gerando} onClick={() => void prepararArquivo("csv")}><FileSpreadsheet /> CSV SINAFLOR · {sugeridas.length} seção(ões)</Button></div>
         <section className="rounded-xl border bg-card p-3 space-y-3"><div><div className="font-semibold">Sugerir medidas estimadas</div><p className="text-xs text-muted-foreground">Usa inventário da árvore e, quando houver, as medidas das seções físicas. Esta simulação é local e não oficial.</p></div><label className="block text-sm">Aproveitamento projetado: <b>{percentual}%</b><input className="mt-2 block w-full" type="range" min="1" max="100" value={percentual} onChange={(e) => setPercentual(Number(e.target.value))} /></label><p className="text-xs text-muted-foreground">Escolha o percentual e toque em “Nova seção virtual” na árvore desejada.</p></section>
-        <section className="rounded-xl border bg-card p-3 space-y-2"><div className="font-semibold">Filtros e relatório gerencial</div><div className="grid gap-2 sm:grid-cols-3"><label className="text-xs">Espécie<select className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={especie} onChange={(e) => setEspecie(e.target.value)}><option value="todas">Todas</option>{especies.map((e) => <option key={e}>{e}</option>)}</select></label><label className="text-xs">AUTEX<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={numero} disabled /></label><label className="text-xs">Percentual mínimo<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" type="number" min="0" max="100" value={minPct} onChange={(e) => setMinPct(Number(e.target.value) || 0)} /></label></div><div className="text-xs text-muted-foreground">Totais separados: real {fmtM3(volumeReal)} · virtual {fmtM3(sugeridas.reduce((s, t) => s + t.volumeProjetado, 0))}</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={!sugeridas.length} onClick={() => void exportarTorasVirtuais(sugeridas, "excel", volumeReal).then(salvarArquivo)}><FileSpreadsheet /> Excel</Button><Button variant="outline" disabled={!sugeridas.length} onClick={() => void exportarTorasVirtuais(sugeridas, "pdf", volumeReal).then(salvarArquivo)}><FileText /> PDF</Button></div></section>
+        <section className="rounded-xl border bg-card p-3 space-y-2"><div className="font-semibold">Filtros e relatório gerencial</div><div className="grid gap-2 sm:grid-cols-3"><label className="text-xs">Espécie<select className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={especie} onChange={(e) => setEspecie(e.target.value)}><option value="todas">Todas</option>{especies.map((e) => <option key={e}>{e}</option>)}</select></label><label className="text-xs">AUTEX<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={numero} disabled /></label><label className="text-xs">Percentual mínimo<input className="mt-1 h-10 w-full rounded-md border bg-background px-2" type="number" min="0" max="100" value={minPct} onChange={(e) => setMinPct(Number(e.target.value) || 0)} /></label></div><div className="text-xs text-muted-foreground">Totais separados: real {fmtM3(volumeReal)} · virtual {fmtM3(sugeridas.reduce((s, t) => s + t.volumeProjetado, 0))}</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={gerando} onClick={() => void prepararArquivo("excel")}><FileSpreadsheet /> Excel</Button><Button variant="outline" disabled={gerando} onClick={() => void prepararArquivo("pdf")}><FileText /> PDF</Button></div>{!sugeridas.length && <p className="text-xs text-muted-foreground">{virtuais.length ? "Nenhuma seção nos filtros atuais. Confira espécie e percentual." : "Ainda não há seções virtuais. Abra Árvores e seções e toque em Nova seção virtual."}</p>}</section>
         <div className="rounded-xl border bg-card divide-y">{sugeridas.map((t) => <div key={t.id} className="p-3 flex gap-3"><div className="font-display text-xl font-bold">{t.arvore}-{t.secao}</div><div className="min-w-0 flex-1"><div className="font-semibold">{t.especie} <span className="text-amber-700">· VIRTUAL</span></div><div className="text-xs text-muted-foreground">AUTEX {t.autex} · {t.percentualProjetado}% projetado · {fmtM3(t.volumeProjetado)} m³ · C {t.comprimento} m</div></div><Button size="sm" variant="ghost" aria-label={`Remover sugestão ${t.secao}`} onClick={() => guardarVirtuais(virtuais.filter((v) => v.id !== t.id))}>Remover</Button></div>)}{!sugeridas.length && <div className="p-4 text-sm text-muted-foreground">Nenhuma seção virtual sugerida para estes filtros.</div>}</div>
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">As toras virtuais permanecem separadas do estoque físico, saldo ambiental e créditos florestais. Gerar um CSV não envia dados ao SINAFLOR.</p>
       </TabsContent>
       </Tabs>
+      <Dialog open={!!arquivo} onOpenChange={(aberto) => { if (!aberto) setArquivo(null); }}><DialogContent><DialogHeader><DialogTitle>Arquivo pronto</DialogTitle><DialogDescription>{arquivo?.nome}</DialogDescription></DialogHeader>{arquivo && <Button onClick={() => void salvarArquivo(arquivo).catch(() => toast.error("Não foi possível salvar o arquivo. Confira as permissões de download e tente novamente."))}>Salvar ou compartilhar arquivo</Button>}</DialogContent></Dialog>
     </div>
   );
 }
