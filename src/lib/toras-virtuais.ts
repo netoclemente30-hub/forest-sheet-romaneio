@@ -36,7 +36,7 @@ export function proximaSecao(secoes: Array<string | null | undefined>): string {
   const nums = ultima.split("").map((c) => c.charCodeAt(0) - 64);
   let i = nums.length - 1;
   while (i >= 0 && nums[i] === 26) { nums[i] = 1; i--; }
-  if (i < 0) nums.unshift(1); else nums[i]++;
+  if (i < 0) nums.unshift(1); else nums[i] = (nums[i] ?? 0) + 1;
   return nums.map((v) => String.fromCharCode(64 + v)).join("");
 }
 
