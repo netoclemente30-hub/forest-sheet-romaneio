@@ -63,9 +63,9 @@ export function sugerirToraVirtual(arvore: ArvoreEstimativa, toras: ToraFisica[]
   const pe2 = media("d_pe2", dPe);
   const base = volumeTora({ d_topo1: dTopo, d_topo2: topo2, d_pe1: dPe, d_pe2: pe2, comprimento });
   const escala = base > 0 ? Math.sqrt(volume / base) : 1;
-  const medidas = { d_topo1: arred(dTopo * escala), d_topo2: arred(topo2 * escala), d_pe1: arred(dPe * escala), d_pe2: arred(pe2 * escala), comprimento: arred(comprimento) };
+  const cubagemEstimada = { d_topo1: arred(dTopo * escala), d_topo2: arred(topo2 * escala), d_pe1: arred(dPe * escala), d_pe2: arred(pe2 * escala), comprimento: arred(comprimento) };
   const secao = proximaSecao([...fisicas.map((t) => t.secao), ...existentes.filter((t) => t.arvore === arvore.numero && t.autex === arvore.autex).map((t) => t.secao)]);
-  return { id: crypto.randomUUID(), criadaEm: new Date().toISOString(), empresaId, autex: arvore.autex, arvore: arvore.numero, secao, especie: arvore.nome_vulgar, nomeCientifico: arvore.nome_cientifico, percentualProjetado, volumeProjetado: volumeTora(medidas), dTopo1: medidas.d_topo1, dTopo2: medidas.d_topo2, dPe1: medidas.d_pe1, dPe2: medidas.d_pe2, comprimento: medidas.comprimento };
+  return { id: crypto.randomUUID(), criadaEm: new Date().toISOString(), empresaId, autex: arvore.autex, arvore: arvore.numero, secao, especie: arvore.nome_vulgar, nomeCientifico: arvore.nome_cientifico, percentualProjetado, volumeProjetado: volumeTora(cubagemEstimada), dTopo1: cubagemEstimada.d_topo1, dTopo2: cubagemEstimada.d_topo2, dPe1: cubagemEstimada.d_pe1, dPe2: cubagemEstimada.d_pe2, comprimento: cubagemEstimada.comprimento };
 }
 
 const chave = (empresaId: string, autex: string) => `toras-virtuais:v1:${empresaId}:${autex}`;
