@@ -2,8 +2,7 @@ import { volumeTora } from "./volume";
 
 /**
  * A projection is deliberately not a Tora.  Keeping this type outside the
- * inventory model prevents a simulation from being included in stock, saldo,
- * SINAFLOR, credits or any official document.
+ * inventory model keeps simulations separate from physical stock and balances.
  */
 export type ToraVirtual = {
   id: string;
@@ -75,6 +74,23 @@ export function lerTorasVirtuais(empresaId: string, autex: string): ToraVirtual[
 }
 export function salvarTorasVirtuais(empresaId: string, autex: string, toras: ToraVirtual[]) {
   localStorage.setItem(chave(empresaId, autex), JSON.stringify(toras));
+}
+
+/** CSV apenas de estimativas: o arquivo não declara que as medidas foram aferidas. */
+export function exportarVirtuaisSinaflor(toras: ToraVirtual[], empresaId: string, autex: string) {
+  if (!empresaId || !autex || !toras.length) throw new Error("Selecione uma empresa, uma AUTEX e seções virtuais.");
+  const chaves = new Set<string>();
+  const decimal = (v: number) => String(Math.round((v + Number.EPSILON) * 10000) / 10000).replace(".", ",");
+  const linhas = [...toras].sort((a, b) => a.arvore - b.arvore || a.secao.localeCompare(b.secao)).map((t) => {
+    const secao = t.secao.trim().toUpperCase();
+    if (t.empresaId !== empresaId || t.autex !== autex || !Number.isInteger(t.arvore) || t.arvore <= 0 || !/^[A-Z0-9_-]{1,12}$/.test(secao) || ![t.dTopo1,t.dTopo2,t.dPe1,t.dPe2,t.comprimento].every((v) => Number.isFinite(v) && v > 0)) throw new Error("Há seção virtual com identificação ou medidas inválidas.");
+    const chave = `${t.arvore}|${secao}`;
+    if (chaves.has(chave)) throw new Error(`Seção virtual duplicada: árvore ${t.arvore}, seção ${secao}.`);
+    chaves.add(chave);
+    return [t.arvore, secao, decimal((t.dTopo1+t.dTopo2)/200), decimal((t.dPe1+t.dPe2)/200), decimal(t.comprimento)].join(";");
+  });
+  const conteudo = ["Nº Árvore;Secção;Diâmetro 1 (m);Diâmetro 2 (m);Comprimento (m)", ...linhas].join("\r\n") + "\r\n";
+  return { blob: new Blob([conteudo], { type: "text/csv;charset=utf-8" }), nome: `estimativas_virtuais_sinaflor_${autex.replace(/[^a-zA-Z0-9_-]+/g, "_")}.csv` };
 }
 
 export async function exportarTorasVirtuais(toras: ToraVirtual[], formato: "excel" | "pdf", volumeReal = 0) {
