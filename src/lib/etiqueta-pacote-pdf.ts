@@ -1,17 +1,22 @@
 import type { jsPDF } from "jspdf";
 import { COMPRIMENTOS, comoBitola, type PacoteSerrado } from "./madeira-serrada";
 import { desenharQr, tamanhoValido, textoEtiqueta, type TamanhoEtiqueta } from "./etiqueta-pdf";
-import { urlRastreioSerrado } from "./rastreabilidade-serrada";
+import { urlRastreioSerrado, UUID_RASTREIO } from "./rastreabilidade-serrada";
 
 const br = (n: number, casas: number) => n.toFixed(casas).replace(".", ",");
 const medida = (n: number) => String(Number(n)).replace(".", ",");
 
 /**
- * Stable QR of the package label. The public token wins once the sheet is published; before that
- * the package's own id (created on the device, never changes) is used so labels print offline.
+ * QR of the package label: only the public token of a published sheet. There is no fallback to
+ * the package's own id; without a valid token no QR (and no label) is produced.
  */
 export function qrPacote(p: Pick<PacoteSerrado, "id" | "publico_id">): string {
-  return urlRastreioSerrado(p.publico_id ?? p.id);
+  const token = p.publico_id;
+  if (!token || !UUID_RASTREIO.test(token) || token.toLowerCase() === p.id.toLowerCase())
+    throw new Error(
+      "QR do pacote indisponível: gere a etiqueta com internet para publicar a ficha.",
+    );
+  return urlRastreioSerrado(token);
 }
 
 export type ConteudoEtiquetaPacote = {
@@ -68,6 +73,7 @@ export async function gerarEtiquetasPacotesPdf(
 ): Promise<jsPDF> {
   if (!etiquetas.length) throw new Error("Selecione ao menos um pacote.");
   if (!tamanhoValido(t)) throw new Error("Tamanho de etiqueta inválido (25 a 300 mm).");
+  const qrs = etiquetas.map((e) => qrPacote(e.pacote));
   const { largura: W, altura: H } = t;
   const orientacao = W >= H ? "landscape" : "portrait";
   const { jsPDF } = await import("jspdf");
@@ -78,7 +84,7 @@ export async function gerarEtiquetasPacotesPdf(
     const c = conteudoEtiquetaPacote(pacote, qualidade);
     const deitada = W >= H * 1.2;
     const qrMm = deitada ? Math.min(H - 2 * m, W * 0.36) : Math.min(W - 2 * m, H * 0.36);
-    desenharQr(doc, qrPacote(pacote), m, deitada ? (H - qrMm) / 2 : m, qrMm);
+    desenharQr(doc, qrs[i] ?? qrPacote(pacote), m, deitada ? (H - qrMm) / 2 : m, qrMm);
     const x = deitada ? m + qrMm + m : m;
     const y0 = deitada ? m : m + qrMm + m;
     const wTxt = W - x - m;

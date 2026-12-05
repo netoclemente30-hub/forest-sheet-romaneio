@@ -61,18 +61,27 @@ it("mostra bitola, quantidades por comprimento, qualidade e totais gravados do p
     data: "08/11/2026",
   });
 });
-it("QR estável: usa o id do pacote offline e o código público depois de publicado", () => {
-  expect(qrPacote(pacote)).toMatch(/\/t\/serrada\/11111111-1111-4111-8111-111111111111$/);
-  expect(qrPacote(pacote)).toBe(qrPacote({ ...pacote }));
-  expect(qrPacote({ ...pacote, publico_id: "22222222-2222-4222-8222-222222222222" })).toMatch(
-    /\/t\/serrada\/22222222-2222-4222-8222-222222222222$/,
-  );
+const TOKEN = "22222222-2222-4222-8222-222222222222";
+const publicado = { ...pacote, publico_id: TOKEN };
+it("QR só com o código público: nunca usa o id local do pacote nem um código inválido", () => {
+  expect(qrPacote(publicado)).toMatch(/\/t\/serrada\/22222222-2222-4222-8222-222222222222$/);
+  expect(() => qrPacote(pacote)).toThrow(/indisponível/);
+  expect(() => qrPacote({ ...pacote, publico_id: "abc" })).toThrow(/indisponível/);
+  expect(() => qrPacote({ ...pacote, publico_id: pacote.id })).toThrow(/indisponível/);
+});
+it("não gera PDF de etiqueta para pacote sem ficha publicada", async () => {
+  await expect(
+    gerarEtiquetasPacotesPdf([{ pacote: publicado }, { pacote }], { largura: 100, altura: 70 }),
+  ).rejects.toThrow(/indisponível/);
 });
 it("gera uma página por pacote no tamanho físico exato da etiqueta em mm", async () => {
-  const doc = await gerarEtiquetasPacotesPdf([{ pacote, qualidade: "Primeira" }, { pacote }], {
-    largura: 100,
-    altura: 70,
-  });
+  const doc = await gerarEtiquetasPacotesPdf(
+    [{ pacote: publicado, qualidade: "Primeira" }, { pacote: publicado }],
+    {
+      largura: 100,
+      altura: 70,
+    },
+  );
   expect(doc.getNumberOfPages()).toBe(2);
   const mm = 72 / 25.4;
   expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100, 3);
@@ -84,7 +93,7 @@ it("gera uma página por pacote no tamanho físico exato da etiqueta em mm", asy
       ?.slice(1)
       .map(Number),
   ).toEqual([expect.closeTo(100 * mm, 1), expect.closeTo(70 * mm, 1)]);
-  await expect(gerarEtiquetasPacotesPdf([{ pacote }], { largura: 10, altura: 70 })).rejects.toThrow(
-    /inválido/,
-  );
+  await expect(
+    gerarEtiquetasPacotesPdf([{ pacote: publicado }], { largura: 10, altura: 70 }),
+  ).rejects.toThrow(/inválido/);
 });

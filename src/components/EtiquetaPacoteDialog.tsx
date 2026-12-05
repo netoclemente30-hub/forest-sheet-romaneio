@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, QrCode } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { salvarArquivo } from "@/lib/arquivo";
 import { TAMANHOS_PADRAO, tamanhoValido, type TamanhoEtiqueta } from "@/lib/etiqueta-pdf";
 import {
@@ -11,9 +10,13 @@ import {
   gerarEtiquetasPacotesPdf,
   qrPacote,
 } from "@/lib/etiqueta-pacote-pdf";
+import {
+  ErroQrPacote,
+  lerEtiquetaValidada,
+  validarQrPacote,
+  type EtiquetaValidada,
+} from "@/lib/etiqueta-pacote-validada";
 import type { PacoteSerrado } from "@/lib/madeira-serrada";
-import { UUID_RASTREIO } from "@/lib/rastreabilidade-serrada";
-import { redeDisponivel } from "@/lib/offline/conexao";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -36,7 +39,10 @@ export function EtiquetaPacoteDialog({
   const qc = useQueryClient();
   const [tam, setTam] = useState<TamanhoEtiqueta>({ largura: 100, altura: 70 });
   const [qualidade, setQualidade] = useState("");
-  const [publicoId, setPublicoId] = useState(pacote.publico_id);
+  // QR/PDF exist only for a label validated online now, or for the copy validated earlier.
+  const [liberada, setLiberada] = useState<EtiquetaValidada | null>(null);
+  const [guardada, setGuardada] = useState<EtiquetaValidada | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     try {
@@ -46,7 +52,8 @@ export function EtiquetaPacoteDialog({
     } catch {
       /* preferências locais indisponíveis */
     }
-  }, [empresa, pacote.id]);
+    setGuardada(lerEtiquetaValidada(empresa, pacote.id, pacote.publico_id));
+  }, [empresa, pacote.id, pacote.publico_id]);
   function escolher(t: TamanhoEtiqueta) {
     setTam(t);
     try {
@@ -63,41 +70,34 @@ export function EtiquetaPacoteDialog({
       /* segue sem lembrar */
     }
   }
-  const alvo = { ...pacote, publico_id: publicoId };
-  const conteudo = conteudoEtiquetaPacote(alvo, qualidade);
+  const etiqueta = liberada ?? guardada;
+  const conteudo = conteudoEtiquetaPacote(etiqueta?.pacote ?? pacote, qualidade);
 
-  async function publicar() {
-    if (
-      busy ||
-      !window.confirm(
-        "Publicar a ficha deste pacote para consulta por quem tiver o QR? Ela pode incluir CNPJ, dados de origem e coordenadas.",
-      )
-    )
-      return;
+  /** Publishes the sheet (idempotent) and reads it without sign-in; nothing is created on failure. */
+  async function validar() {
+    if (busy) return;
     setBusy(true);
+    setErro(null);
     try {
-      const { data, error } = await supabase.rpc("publicar_rastreabilidade_serrada", {
-        _empresa: empresa,
-        _tipo: "pacote",
-        _id: pacote.id,
-      });
-      if (error) throw new Error(error.message);
-      if (typeof data !== "string" || !UUID_RASTREIO.test(data))
-        throw new Error("Código público inválido.");
-      setPublicoId(data);
+      const r = await validarQrPacote(empresa, pacote, podePublicar);
+      setLiberada(r);
+      if (r.armazenada) setGuardada(r);
       void qc.invalidateQueries({ queryKey: ["madeira-serrada", empresa] });
-      toast.success("Ficha publicada. O QR da etiqueta já abre a consulta.");
+      toast.success("QR conferido: a ficha pública do pacote abre sem login.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível publicar a ficha.");
+      setLiberada(null);
+      // The server no longer matches the stored copy: do not offer the outdated label.
+      if (e instanceof ErroQrPacote && e.motivo === "divergente") setGuardada(null);
+      setErro(e instanceof Error ? e.message : "Não foi possível gerar o QR do pacote.");
     } finally {
       setBusy(false);
     }
   }
   async function gerar(acao: "baixar" | "imprimir") {
-    if (busy) return;
+    if (busy || !etiqueta) return;
     setBusy(true);
     try {
-      const doc = await gerarEtiquetasPacotesPdf([{ pacote: alvo, qualidade }], tam);
+      const doc = await gerarEtiquetasPacotesPdf([{ pacote: etiqueta.pacote, qualidade }], tam);
       const blob = doc.output("blob");
       if (acao === "baixar")
         await salvarArquivo({
@@ -128,8 +128,8 @@ export function EtiquetaPacoteDialog({
         <DialogHeader>
           <DialogTitle>Etiqueta do pacote {pacote.numero}</DialogTitle>
           <DialogDescription>
-            Gerada neste aparelho, mesmo sem internet. Uma etiqueta por página, no tamanho físico
-            escolhido.
+            O QR é gerado só com internet, depois de o pacote sincronizar. Uma etiqueta por página,
+            no tamanho físico escolhido.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
@@ -206,58 +206,78 @@ export function EtiquetaPacoteDialog({
             <p className="font-semibold">
               Total {conteudo.pecas} peças · {conteudo.volume.toFixed(4).replace(".", ",")} m³
             </p>
-            <p className="break-all font-mono text-xs text-muted-foreground">{qrPacote(alvo)}</p>
+            {etiqueta && (
+              <p className="break-all font-mono text-xs text-muted-foreground">
+                {qrPacote(etiqueta.pacote)}
+              </p>
+            )}
           </div>
-          {publicoId ? (
+          {liberada ? (
             <p role="status">
-              Ficha publicada: o QR abre a consulta pública do pacote e das toras vinculadas.
+              QR conferido agora: a ficha pública deste pacote abriu sem login.
+              {liberada.armazenada
+                ? " A etiqueta ficou guardada neste aparelho para reimpressão sem internet."
+                : " Não foi possível guardar a etiqueta neste aparelho; a reimpressão sem internet não ficará disponível."}
+            </p>
+          ) : guardada ? (
+            <p role="status">
+              Reimpressão da etiqueta conferida em{" "}
+              {new Date(guardada.validadaEm).toLocaleString("pt-BR")}, com o mesmo QR. Se o pacote
+              mudou depois disso, gere o QR de novo com internet.
             </p>
           ) : (
-            <div role="status" className="rounded-lg border border-destructive p-3">
-              <p>
-                {pacote.fila_id ? "Pacote ainda não sincronizado." : "Ficha ainda não publicada."} O
-                QR desta etiqueta é definitivo, mas a consulta pública só abre depois de
-                sincronizar, publicar a ficha e aplicar a atualização pendente do banco. Para um QR
-                que já funcione hoje, publique a ficha antes de imprimir.
-              </p>
-              {podePublicar && !pacote.fila_id && redeDisponivel() && (
+            <p role="status">
+              Esta etiqueta ainda não tem QR. Ao gerar, a ficha pública do pacote é publicada
+              automaticamente (pode incluir CNPJ, dados de origem e coordenadas) e a consulta é
+              conferida antes de liberar a impressão. Sem internet não é possível gerar.
+            </p>
+          )}
+          {erro && (
+            <p role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+              {erro}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant={etiqueta ? "outline" : "default"}
+            disabled={busy}
+            onClick={() => void validar()}
+          >
+            <QrCode />
+            {busy
+              ? "Conferindo…"
+              : erro
+                ? "Tentar novamente"
+                : etiqueta
+                  ? "Conferir QR de novo"
+                  : "Gerar QR da etiqueta"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Na impressora térmica, imprima em tamanho real (100%), sem “ajustar à página”.
+          </p>
+          {etiqueta && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={busy || !tamanhoValido(tam)}
+                onClick={() => void gerar("baixar")}
+              >
+                <Download />
+                Baixar PDF
+              </Button>
+              {!Capacitor.isNativePlatform() && (
                 <Button
                   type="button"
-                  size="sm"
                   variant="outline"
-                  className="mt-2"
-                  disabled={busy}
-                  onClick={() => void publicar()}
+                  disabled={busy || !tamanhoValido(tam)}
+                  onClick={() => void gerar("imprimir")}
                 >
-                  Publicar ficha agora
+                  <Printer />
+                  Abrir para imprimir
                 </Button>
               )}
             </div>
           )}
-          <p className="text-xs text-muted-foreground">
-            Na impressora térmica, imprima em tamanho real (100%), sem “ajustar à página”.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={busy || !tamanhoValido(tam)}
-              onClick={() => void gerar("baixar")}
-            >
-              <Download />
-              Baixar PDF
-            </Button>
-            {!Capacitor.isNativePlatform() && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !tamanhoValido(tam)}
-                onClick={() => void gerar("imprimir")}
-              >
-                <Printer />
-                Abrir para imprimir
-              </Button>
-            )}
-          </div>
         </div>
       </DialogContent>
     </Dialog>

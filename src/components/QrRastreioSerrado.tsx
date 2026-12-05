@@ -5,11 +5,13 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { urlRastreioSerrado, UUID_RASTREIO } from "@/lib/rastreabilidade-serrada";
 import { salvarArquivo } from "@/lib/arquivo";
+import { validarQrPacote } from "@/lib/etiqueta-pacote-validada";
+import type { PacoteSerrado } from "@/lib/madeira-serrada";
 import { Button } from "./ui/button";
 
-type Props = { empresa: string; id: string; tipo: "pacote" | "carga"; publicoId?: string | null | undefined; podePublicar: boolean };
+type Props = { empresa: string; id: string; tipo: "pacote" | "carga"; publicoId?: string | null | undefined; podePublicar: boolean; pacote?: PacoteSerrado };
 
-export function QrRastreioSerrado({ empresa, id, tipo, publicoId, podePublicar }: Props) {
+export function QrRastreioSerrado({ empresa, id, tipo, publicoId, podePublicar, pacote }: Props) {
   const qc = useQueryClient();
   const [aberto, setAberto] = useState<{ id: string; imagem: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,11 @@ export function QrRastreioSerrado({ empresa, id, tipo, publicoId, podePublicar }
     setBusy(true);
     try {
       let codigo = publicoId;
-      if (!codigo) {
+      if (tipo === "pacote" && pacote) {
+        // Package QR: only after online publication and a real unauthenticated read of the sheet.
+        codigo = (await validarQrPacote(empresa, pacote, podePublicar)).publicoId;
+        if (!publicoId) void qc.invalidateQueries({ queryKey: ["madeira-serrada", empresa] });
+      } else if (!codigo) {
         const { data, error } = await supabase.rpc("publicar_rastreabilidade_serrada", { _empresa: empresa, _tipo: tipo, _id: id });
         if (error) throw new Error(error.message);
         if (typeof data !== "string" || !UUID_RASTREIO.test(data)) throw new Error("Código público inválido.");

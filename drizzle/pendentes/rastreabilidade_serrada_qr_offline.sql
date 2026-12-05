@@ -1,3 +1,5 @@
+-- SUPERADA (dez/2026): NÃO APLICAR. O QR de pacote passou a ser gerado somente online com o
+-- código público já publicado e conferido; não existe mais QR com o id local do pacote.
 -- PENDENTE: NÃO APLICADA. Fora de drizzle/migrations de propósito, para não entrar no journal
 -- nem ser aplicada sem autorização (preview e produção usam o mesmo banco).
 -- Objetivo: a etiqueta de pacote impressa offline traz o QR com o id estável do pacote.
