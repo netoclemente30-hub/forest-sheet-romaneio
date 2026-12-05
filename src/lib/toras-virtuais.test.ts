@@ -13,7 +13,8 @@ describe("toras virtuais", () => {
   it("cria uma seção estimada sem mutar a tora física", () => {
     const fisica = { arvore: 1, autex: "A", secao: "E", volume: 2, d_topo1: 40, d_topo2: 40, d_pe1: 45, d_pe2: 45, comprimento: 5 };
     const virtual = sugerirToraVirtual({ numero: 1, autex: "A", nome_vulgar: "Ipê", nome_cientifico: null, volume: 10, dap: 50, altura: 20 }, [fisica], [], 60, "empresa");
-    expect(virtual).toMatchObject({ secao: "F", volumeProjetado: 4, percentualProjetado: 60 });
+    expect(virtual).toMatchObject({ secao: "F", percentualProjetado: 60 });
+    expect(virtual?.volumeProjetado).toBeCloseTo(4, 3);
     expect(fisica.secao).toBe("E");
   });
 });
