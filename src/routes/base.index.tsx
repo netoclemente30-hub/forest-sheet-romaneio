@@ -6,6 +6,8 @@ import { arvoresQuery, autexQuery, torasQuery, type Arvore } from "@/lib/data";
 import { fmtM3 } from "@/lib/volume";
 import { chaveArvore } from "@/lib/import-base";
 import { filtrarArvoresAutex } from "@/lib/arvores-exploraveis";
+import { categoriaBase, filtrarBase, resumoBase } from "@/lib/filtros-base";
+import { FiltroBase } from "@/components/FiltroBase";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
@@ -43,6 +45,8 @@ function BasePage() {
   const isAdmin = adminEmpresa || isSuperAdmin;
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [especiesSelecionadas, setEspeciesSelecionadas] = useState<string[]>([]);
+  const [categoriasSelecionadas, setCategoriasSelecionadas] = useState<string[]>([]);
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [lim, setLim] = useState(100);
   const [verManejos, setVerManejos] = useState(false);
@@ -166,7 +170,7 @@ function BasePage() {
     return m;
   }, [toras.data]);
 
-  const lista = useMemo(() => {
+  const candidatas = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (arvores.data ?? []).filter((a) => {
       const enc = encerradas.has(a.autex);
@@ -179,7 +183,11 @@ function BasePage() {
     });
   }, [arvores.data, volExpl, encerradas, q, filtro]);
 
-  const volInv = lista.reduce((n, a) => n + Number(a.volume ?? 0), 0);
+  const lista = useMemo(() => filtrarBase(candidatas, especiesSelecionadas, categoriasSelecionadas), [candidatas, especiesSelecionadas, categoriasSelecionadas]);
+  const resumo = useMemo(() => resumoBase(lista), [lista]);
+  const filtrosAtivos = especiesSelecionadas.length > 0 || categoriasSelecionadas.length > 0;
+  const alternarFiltro = (valor: string, selecionados: string[], atualizar: (valores: string[]) => void) => atualizar(selecionados.includes(valor) ? selecionados.filter(v => v !== valor) : [valor]);
+  const volInv = resumo.volume;
   const volEx = lista.reduce((n, a) => n + (volExpl.get(chaveArvore(a.numero, a.autex)) ?? 0), 0);
 
   return (
@@ -211,6 +219,12 @@ function BasePage() {
           </Button>
         )}
       </div>
+      <div className="flex flex-wrap gap-2">
+        <FiltroBase titulo="Espécie" valores={candidatas.map(a => a.nome_vulgar)} selecionados={especiesSelecionadas} onChange={setEspeciesSelecionadas} />
+        <FiltroBase titulo="Categoria" valores={candidatas.map(a => categoriaBase(a.categoria))} selecionados={categoriasSelecionadas} onChange={setCategoriasSelecionadas} />
+        <Button size="sm" variant="outline" onClick={() => setCategoriasSelecionadas(["A explorar"])}>A explorar</Button>
+        {filtrosAtivos && <Button size="sm" variant="ghost" onClick={() => { setEspeciesSelecionadas([]); setCategoriasSelecionadas([]); }}>Limpar filtros</Button>}
+      </div>
       {isAdmin && verManejos && (
         <div className="bg-card border rounded-xl divide-y">
           <div className="p-3 text-sm font-semibold">Manejos (AUTEX) — encerrar arquiva a base sem apagar nada</div>
@@ -230,7 +244,7 @@ function BasePage() {
         </div>
       )}
       <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Árvores</div><div className="font-display text-xl font-bold">{lista.length}</div></div>
+        <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Árvores</div><div className="font-display text-xl font-bold">{resumo.quantidade}</div><div className="text-xs text-muted-foreground">exploráveis de {resumo.censo} no filtro</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. inventário</div><div className="font-display text-xl font-bold">{fmtM3(volInv)}</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. explorado</div><div className="font-display text-xl font-bold">{fmtM3(volEx)}</div></div>
       </div>
@@ -243,14 +257,14 @@ function BasePage() {
               <div className="flex items-center gap-3">
                 <div className="font-display text-xl font-bold w-14">{a.numero}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-medium truncate">{a.nome_vulgar}{a.nome_cientifico && <span className="text-muted-foreground italic font-normal"> · {a.nome_cientifico}</span>}</div>
+                  <div className="font-medium truncate"><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => alternarFiltro(a.nome_vulgar, especiesSelecionadas, setEspeciesSelecionadas)}>{a.nome_vulgar}</button>{a.nome_cientifico && <span className="text-muted-foreground italic font-normal"> · {a.nome_cientifico}</span>}</div>
                   <div className="text-xs text-muted-foreground">
                     Picada {a.picada ?? "–"} · CAP {a.cap ?? "–"} · DAP {a.dap ? Number(a.dap).toFixed(1) : "–"} · H {a.altura ?? "–"} m · AUTEX {a.autex || "—"}
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="text-sm font-semibold">{fmtM3(Number(a.volume ?? 0))}</div>
-                  <div className="text-xs text-muted-foreground">{a.categoria}</div>
+                  <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => alternarFiltro(categoriaBase(a.categoria), categoriasSelecionadas, setCategoriasSelecionadas)}>{categoriaBase(a.categoria)}</button>
                 </div>
                 {isAdmin && (
                   <div className="flex flex-col gap-1">
