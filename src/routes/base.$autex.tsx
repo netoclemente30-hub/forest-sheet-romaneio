@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Archive, RotateCcw, Plus, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { arvoresQuery, autexQuery, torasQuery } from "@/lib/data";
+import { filtrarArvoresAutex } from "@/lib/arvores-exploraveis";
 import { LimitesAutex } from "@/components/LimitesAutex";
 import { useFilaOffline } from "@/hooks/useFilaOffline";
 import { projetarDados } from "@/lib/offline/projecao";
@@ -43,6 +44,7 @@ function ManejoPage() {
   const { isAdmin: adminEmpresa, isSuperAdmin, papel, empresaId } = useAuth();
   const isAdmin = adminEmpresa || isSuperAdmin;
   const qc = useQueryClient();
+  const [mostrarTodas, setMostrarTodas] = useState(false);
   const [aba, setAba] = useState<"ficha" | "sugeridas">("ficha");
   const [virtuais, setVirtuais] = useState<ToraVirtual[]>([]);
   const [percentual, setPercentual] = useState(70);
@@ -54,7 +56,7 @@ function ManejoPage() {
   const pendentes = useFilaOffline();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const manejo = projetarDados("autex", autex.data ?? [], pendentes.itens, empresa).find(a => a.numero === numero && a.empresa_id === empresa);
-  const lista = useMemo(() => (arvores.data ?? []).filter((a) => a.autex === numero && a.empresa_id === empresa).sort((a, b) => a.numero - b.numero), [arvores.data, numero, empresa]);
+  const lista = useMemo(() => filtrarArvoresAutex(arvores.data ?? [], numero, empresa, mostrarTodas).sort((a, b) => a.numero - b.numero), [arvores.data, numero, empresa, mostrarTodas]);
   const encerrado = manejo?.encerrado ?? false;
 
   useEffect(() => { if (empresa) setVirtuais(lerTorasVirtuais(empresa, numero)); }, [empresa, numero]);
@@ -110,7 +112,7 @@ function ManejoPage() {
           <div className="text-xs font-semibold uppercase text-muted-foreground">Manejo vinculado à ficha de campo</div>
           <h1 className="break-words text-3xl font-bold uppercase">AUTEX {numero}</h1>
           {manejo?.descricao && <p className="text-sm text-muted-foreground">{manejo.descricao}</p>}
-          <p className="mt-1 text-sm">{lista.length} árvores · {fmtM3(lista.reduce((n, a) => n + Number(a.volume ?? 0), 0))} m³ no inventário</p>
+          <p className="mt-1 text-sm">{lista.length} árvores · {fmtM3(lista.reduce((n, a) => n + Number(a.volume ?? 0), 0))} m³ no inventário · {mostrarTodas ? "todas as categorias" : "árvores exploráveis"}</p>
           {encerrado && <p className="mt-1 text-sm font-semibold text-muted-foreground">Manejo encerrado · histórico preservado para consulta</p>}
         </div>
         {isAdmin && manejo && <Button variant={encerrado ? "outline" : "secondary"} size="sm" disabled={busy} onClick={alternarEncerrado}>{encerrado ? <RotateCcw /> : <Archive />}{encerrado ? "Reabrir" : "Encerrar manejo"}</Button>}
@@ -119,7 +121,8 @@ function ManejoPage() {
       {manejo && <LimitesAutex key={manejo.empresa_id + manejo.numero} autex={manejo} podeEditar={pode(papel, "base_importar")} />}
       <Tabs value={aba} onValueChange={(v) => setAba(v as typeof aba)}>
         <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="ficha">Árvores e seções</TabsTrigger><TabsTrigger value="sugeridas">Toras sugeridas ({virtuais.length})</TabsTrigger></TabsList>
-      <TabsContent value="ficha" className="mt-4">
+      <TabsContent value="ficha" className="mt-4 space-y-3">
+        <label className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" checked={mostrarTodas} onChange={(e) => setMostrarTodas(e.target.checked)} className="mt-1" /><span>Mostrar também substitutas e protegidas (Porta semente / Remanescente / Outras e categorias não informadas)</span></label>
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="border-b p-3 text-sm text-muted-foreground">Esta ficha permanece vinculada à AUTEX {numero}, inclusive depois do encerramento.</div>
           <div className="divide-y">
@@ -142,7 +145,7 @@ function ManejoPage() {
             </div>})}
           </div>
           {arvores.isLoading && <div className="p-4 text-sm text-muted-foreground">Carregando ficha…</div>}
-          {!arvores.isLoading && !lista.length && <div className="p-4 text-sm text-muted-foreground">Nenhuma árvore vinculada a esta AUTEX.</div>}
+          {!arvores.isLoading && !lista.length && <div className="p-4 text-sm text-muted-foreground">{mostrarTodas ? "Nenhuma árvore vinculada a esta AUTEX." : "Nenhuma árvore explorável encontrada. Marque a opção acima para consultar as demais categorias."}</div>}
         </section>
       </TabsContent>
       <TabsContent value="sugeridas" className="mt-4 space-y-3">
