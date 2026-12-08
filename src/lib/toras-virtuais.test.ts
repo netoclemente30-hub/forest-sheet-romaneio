@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao } from "./toras-virtuais";
 
 describe("toras virtuais", () => {
+  it("aceita projeção de 150% e rejeita valores fora do intervalo", () => {
+    const arvore = { numero: 1, autex: "A", nome_vulgar: "Ipê", nome_cientifico: null, volume: 10, dap: 50, altura: 20 };
+    const fisica = { arvore: 1, autex: "A", secao: "A", volume: 2, d_topo1: 40, d_topo2: 42, d_pe1: 45, d_pe2: 46, comprimento: 5 };
+    const virtual = sugerirToraVirtual(arvore, [fisica], [], 150, "empresa")!;
+    expect(virtual.percentualProjetado).toBe(150);
+    [virtual.dTopo1, virtual.dTopo2, virtual.dPe1, virtual.dPe2].forEach((d, i) => {
+      expect(d).toBeLessThan([40, 42, 45, 46][i]!);
+      expect(d).toBeCloseTo([38, 39.9, 42.75, 43.7][i]!, 3);
+    });
+    expect(volumeDisponivelParaProjecao(10, 150, 2)).toBe(13);
+    expect(() => sugerirToraVirtual(arvore, [fisica], [], 151, "empresa")).toThrow(/150/);
+    expect(() => sugerirToraVirtual(arvore, [fisica], [], NaN, "empresa")).toThrow(/150/);
+  });
   it("continua a sequência física", () => {
     expect(proximaSecao(["A", "E"])).toBe("F");
     expect(proximaSecao(["Z"])).toBe("AA");

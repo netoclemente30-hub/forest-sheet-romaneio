@@ -46,6 +46,7 @@ export function volumeDisponivelParaProjecao(inventario: number, percentual: num
 }
 
 export function sugerirToraVirtual(arvore: ArvoreEstimativa, toras: ToraFisica[], existentes: ToraVirtual[], percentualProjetado: number, empresaId: string): ToraVirtual | null {
+  if (!Number.isFinite(percentualProjetado) || percentualProjetado < 1 || percentualProjetado > 150) throw new Error("Informe um aproveitamento projetado entre 1% e 150%.");
   const fisicas = toras.filter((t) => t.arvore === arvore.numero && t.autex === arvore.autex);
   const daArvore = existentes.filter((t) => t.empresaId === empresaId && t.arvore === arvore.numero && t.autex === arvore.autex);
   const virtuais = daArvore.reduce((s, t) => s + t.volumeProjetado, 0);
