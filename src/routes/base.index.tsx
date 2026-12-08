@@ -189,6 +189,7 @@ function BasePage() {
   const alternarFiltro = (valor: string, selecionados: string[], atualizar: (valores: string[]) => void) => atualizar(selecionados.includes(valor) ? selecionados.filter(v => v !== valor) : [valor]);
   const volInv = resumo.volume;
   const volEx = lista.reduce((n, a) => n + (volExpl.get(chaveArvore(a.numero, a.autex)) ?? 0), 0);
+  const saldoVirtual = lista.reduce((n, a) => n + (volumesVirtuais.get(JSON.stringify([a.empresa_id, a.autex, a.numero])) ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -243,10 +244,11 @@ function BasePage() {
           {autex.data?.length === 0 && <div className="p-3 text-sm text-muted-foreground">Nenhuma AUTEX cadastrada ainda.</div>}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-2 text-center">
+      <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Árvores</div><div className="font-display text-xl font-bold">{resumo.quantidade}</div><div className="text-xs text-muted-foreground">exploráveis de {resumo.censo} no filtro</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. inventário</div><div className="font-display text-xl font-bold">{fmtM3(volInv)}</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. explorado</div><div className="font-display text-xl font-bold">{fmtM3(volEx)}</div></div>
+        <div className="bg-card border rounded-lg p-2"><div className="text-xs text-amber-700 dark:text-yellow-300">Saldo virtual</div><div className="font-display text-xl font-bold text-amber-700 dark:text-yellow-300">{fmtM3(saldoVirtual)}</div><div className="text-xs text-muted-foreground">m³ · simulação neste aparelho</div></div>
       </div>
       <div className="bg-card border rounded-xl divide-y">
         {lista.slice(0, lim).map((a) => {
