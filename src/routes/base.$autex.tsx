@@ -131,7 +131,7 @@ function ManejoPage() {
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="border-b p-3 text-sm text-muted-foreground">Esta ficha permanece vinculada à AUTEX {numero}, inclusive depois do encerramento.</div>
           <div className="divide-y">
-            {lista.map((a) => { const fisicas = (toras.data ?? []).filter((t) => t.empresa_id === empresa && t.arvore === a.numero && t.autex === a.autex); const virt = virtuais.filter((t) => t.arvore === a.numero && t.autex === a.autex); const volumeBase = a.volume == null ? null : Number(a.volume); const volumeTracado = fisicas.reduce((s, t) => s + Number(t.volume ?? 0), 0); const aproveitamento = volumeBase != null && volumeBase > 0 ? volumeTracado / volumeBase * 100 : null; return <div key={a.id} className="p-3">
+            {lista.map((a) => { const fisicas = (toras.data ?? []).filter((t) => t.empresa_id === empresa && t.arvore === a.numero && t.autex === a.autex); const virt = virtuais.filter((t) => t.arvore === a.numero && t.autex === a.autex); const volumeBase = a.volume == null ? null : Number(a.volume); const volumeTracado = fisicas.reduce((s, t) => s + Number(t.volume ?? 0), 0); const aproveitamento = volumeBase != null && volumeBase > 0 ? volumeTracado / volumeBase * 100 : null; const volumeVirtual = virt.reduce((s, t) => s + Number(t.volumeProjetado || 0), 0); const aproveitamentoVirtual = volumeBase != null && volumeBase > 0 ? volumeVirtual / volumeBase * 100 : null; return <div key={a.id} className="p-3">
               <div className="flex items-start gap-3">
                 <div className="w-14 shrink-0 font-display text-xl font-bold">{a.numero}</div>
                 <div className="min-w-0 flex-1"><div className="font-semibold">{a.nome_vulgar}</div>{a.nome_cientifico && <div className="text-xs italic text-muted-foreground">{a.nome_cientifico}</div>}<div className="text-xs text-muted-foreground">Picada {a.picada ?? "—"} · CAP {a.cap ?? "—"} · DAP {a.dap ?? "—"} · H {a.altura ?? "—"} m</div></div>
@@ -139,10 +139,11 @@ function ManejoPage() {
               </div>
               <div className="ml-[4.25rem] mt-1 text-xs">
                 {a.abatida_em && <div className="font-semibold text-destructive">Abatida em {new Date(a.abatida_em).toLocaleString("pt-BR")}</div>}
-                <div className="mt-2 grid grid-cols-1 gap-1 rounded-md bg-muted/50 p-2 sm:grid-cols-3" aria-label={`Volumes reais da árvore ${a.numero}`}>
+                <div className="mt-2 grid grid-cols-1 gap-1 rounded-md bg-muted/50 p-2 sm:grid-cols-2 lg:grid-cols-4" aria-label={`Volumes reais da árvore ${a.numero}`}>
                   <div>Volume da Base: <b>{volumeBase == null ? "Não informado" : `${fmtM3(volumeBase)} m³`}</b></div>
                   <div>Já traçado (real): <b>{toras.isLoading ? "Carregando…" : !toras.data ? "Não disponível" : `${fmtM3(volumeTracado)} m³`}</b></div>
                   <div>Aproveitamento real: <b>{toras.isLoading ? "Carregando…" : !toras.data || aproveitamento == null ? "Não disponível" : `${aproveitamento.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</b></div>
+                  <div className="text-amber-700 dark:text-yellow-300">Aproveitamento virtual: <b>{aproveitamentoVirtual == null ? "Não disponível" : `${aproveitamentoVirtual.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</b> <span className="text-xs">(simulação)</span></div>
                 </div>
                 <details className="mt-2 rounded border p-2"><summary className="cursor-pointer font-medium">Ver seções da árvore ({fisicas.length} física(s) · {virt.length} virtual(is))</summary><div className="mt-2 space-y-1">{fisicas.map((t) => <div key={t.plaqueta}>Seção {t.secao ?? "sem seção"} · <b>REAL</b> · {fmtM3(Number(t.volume ?? 0))}</div>)}{virt.map((t) => <div key={t.id} className="rounded bg-amber-100 px-2 py-1 text-amber-900">Seção {t.secao} · <b>VIRTUAL</b> · {fmtM3(t.volumeProjetado)} · {t.percentualProjetado}% projetado</div>)}{!fisicas.length && !virt.length && <div className="text-muted-foreground">Nenhuma seção registrada.</div>}</div></details>
                 <div className="mt-2"><Button size="sm" variant="outline" onClick={() => novaSecao(a)}><Plus /> Nova seção virtual</Button></div>
