@@ -305,8 +305,8 @@ function BasePage() {
               )}
               {vv !== undefined && (
                 <div className="text-amber-700 dark:text-yellow-300">
-                  Virtual · {fmtM3(vv)} m³ ({Number(a.volume) > 0 ? `${Math.round(vv / Number(a.volume) * 100)}% do volume da Base` : "percentual indisponível"})
-                  {ve !== undefined && Number(a.volume) > 0 && ` · Real + virtual: ${Math.round((ve + vv) / Number(a.volume) * 100)}% projetado`}
+                  Apv de tora (simulação) · {fmtM3(vv)} m³ ({Number(a.volume) > 0 ? `${Math.round(vv / Number(a.volume) * 100)}% do volume da Base` : "percentual indisponível"})
+                  {ve !== undefined && Number(a.volume) > 0 && ` · Real + apv de tora: ${Math.round((ve + vv) / Number(a.volume) * 100)}% projetado`}
                 </div>
               )}
               </div>
