@@ -180,16 +180,18 @@ function BasePage() {
   const lista = useMemo(() => filtrarBase(candidatas, especiesSelecionadas, categoriasSelecionadas), [candidatas, especiesSelecionadas, categoriasSelecionadas]);
   const resumo = useMemo(() => resumoBase(lista), [lista]);
   const resumoEssencias = useMemo(() => {
-    const especies = new Map<string, { nome: string; quantidade: number; volume: number }>();
+    const especies = new Map<string, { nome: string; quantidade: number; volume: number; real: number; virtual: number }>();
     for (const a of lista) {
       const nome = a.nome_vulgar.trim() || "Não informada";
-      const item = especies.get(nome) ?? { nome, quantidade: 0, volume: 0 };
+      const item = especies.get(nome) ?? { nome, quantidade: 0, volume: 0, real: 0, virtual: 0 };
       item.quantidade++;
       item.volume += Number(a.volume) || 0;
+      item.real += volExpl.get(chaveArvore(a.numero, a.autex)) ?? 0;
+      item.virtual += volumesVirtuais.get(JSON.stringify([a.empresa_id, a.autex, a.numero])) ?? 0;
       especies.set(nome, item);
     }
     return [...especies.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [lista]);
+  }, [lista, volExpl, volumesVirtuais]);
   const filtrosAtivos = especiesSelecionadas.length > 0 || categoriasSelecionadas.length > 0;
   const alternarFiltro = (valor: string, selecionados: string[], atualizar: (valores: string[]) => void) => atualizar(selecionados.includes(valor) ? selecionados.filter(v => v !== valor) : [valor]);
   async function gerarPdfBase() {
@@ -212,9 +214,9 @@ function BasePage() {
       <details open className="rounded-xl border bg-card">
         <summary className="cursor-pointer p-4 font-semibold">Resumo por essência · ficha de campo</summary>
         <div className="space-y-3 border-t p-4">
-          <p className="text-xs text-muted-foreground">Quantidade e volume do inventário das árvores incluídas nos filtros atuais.</p>
-          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Essência</th><th className="p-2 text-right">Árvores</th><th className="p-2 text-right">Volume (m³)</th></tr></thead><tbody>
-            {resumoEssencias.map((e) => <tr key={e.nome} className="border-b"><td className="p-2">{e.nome}</td><td className="p-2 text-right">{e.quantidade}</td><td className="p-2 text-right">{fmtM3(e.volume)}</td></tr>)}
+          <p className="text-xs text-muted-foreground">Árvores e volumes do inventário nos filtros atuais. O total projetado soma o volume real com as seções virtuais (simulação). Deslize a tabela para o lado para ver todos os valores.</p>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Essência</th><th className="p-2 text-right">Árvores</th><th className="p-2 text-right">Inventário (m³)</th><th className="p-2 text-right">Explorado real (m³)</th><th className="p-2 text-right">Virtual (m³)</th><th className="p-2 text-right">Real + virtual (m³)</th></tr></thead><tbody>
+            {resumoEssencias.map((e) => <tr key={e.nome} className="border-b"><td className="p-2">{e.nome}</td><td className="p-2 text-right">{e.quantidade}</td><td className="p-2 text-right">{fmtM3(e.volume)}</td><td className="p-2 text-right">{toras.isLoading || !toras.data ? "—" : fmtM3(e.real)}</td><td className="p-2 text-right text-amber-700 dark:text-yellow-300">{consultaVirtuais.isLoading || consultaVirtuais.isError ? "—" : fmtM3(e.virtual)}</td><td className="p-2 text-right">{toras.isLoading || !toras.data || consultaVirtuais.isLoading || consultaVirtuais.isError ? "—" : fmtM3(e.real + e.virtual)}</td></tr>)}
           </tbody></table></div>
           {!resumoEssencias.length && <p className="text-sm text-muted-foreground">Nenhuma árvore nos filtros atuais.</p>}
           <div className="text-sm font-semibold">Abrir AUTEX</div>
