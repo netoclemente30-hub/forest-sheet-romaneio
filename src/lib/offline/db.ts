@@ -65,6 +65,9 @@ function tx<T>(store: string, mode: IDBTransactionMode, run: (s: IDBObjectStore)
 }
 
 export const idb = {
+  async keys(store: string): Promise<IDBValidKey[]> {
+    return tx(store, 'readonly', s => s.getAllKeys());
+  },
   async getAll<T>(store: string): Promise<T[]> {
     return tx(store, "readonly", (s) => s.getAll() as IDBRequest<T[]>);
   },

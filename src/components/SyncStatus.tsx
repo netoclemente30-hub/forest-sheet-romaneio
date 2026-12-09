@@ -8,10 +8,14 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { EditarLancamento } from "@/components/EditarLancamento";
+import { migrarVirtuaisLocais } from '@/lib/toras-virtuais-sync';
+import { getEmpresaAtiva, lerEmpresaSalva } from '@/lib/empresa';
+import { sessaoDoAparelho } from '@/lib/offline/sessao';
 
 function descrever(op: Op): string {
   if (op.log?.detalhe) return `${op.log.acao} · ${op.log.detalhe}`;
   switch (op.tipo) {
+    case 'toras_virtuais': return `Simulações virtuais · ${op.toras.length} inclusões · ${op.remover.length} exclusões`;
     case 'estoque_operacao': return op.log.detalhe;
     case 'aguardando_delete': return 'Exclusão de tora não identificada';
     case 'cadastro_upsert': return `Cadastro ${op.tabela}`;
@@ -69,6 +73,12 @@ export function SyncStatus() {
     if (ocupada.current) return;
     ocupada.current = true;
     try {
+      const sessao = await sessaoDoAparelho();
+      const empresa = getEmpresaAtiva() ?? lerEmpresaSalva(sessao?.user.id);
+      if (sessao && empresa) {
+        try { await migrarVirtuaisLocais(empresa); }
+        catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível migrar as simulações locais. A cópia original foi preservada.'); }
+      }
       await atualizar();
       const disponivel = await verificarBackend();
       setOnline(disponivel);
@@ -105,7 +115,7 @@ export function SyncStatus() {
       window.removeEventListener("online", tentarSync);
       window.removeEventListener("offline", atualizar);
     };
-  }, [atualizar, tentarSync]);
+  }, [atualizar, tentarSync, qc]);
 
   async function tentarDeNovo(id: string) {
     try { await fila().limparErro(id); await tentarSync(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível tentar novamente"); }
@@ -160,7 +170,7 @@ export function SyncStatus() {
                 <div className="text-sm text-destructive break-words">{explicar(i.erro ?? "")}</div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" disabled={sync} onClick={() => tentarDeNovo(i.id)}><RefreshCw /> Tentar de novo</Button>
-                  {!i.envio_iniciado && i.op.tipo !== 'estoque_operacao' && i.op.tipo !== 'aguardando_delete' && i.op.tipo !== "rastro_salvar" && i.op.tipo !== "arrasto_toras" && i.op.tipo !== "arrasto_arvore" && i.op.tipo !== "transferencia_explanada" && <Button size="sm" variant="outline" disabled={sync} onClick={() => setEditando(i)}><Pencil /> Editar</Button>}
+                  {!i.envio_iniciado && i.op.tipo !== "toras_virtuais" && i.op.tipo !== 'estoque_operacao' && i.op.tipo !== 'aguardando_delete' && i.op.tipo !== "rastro_salvar" && i.op.tipo !== "arrasto_toras" && i.op.tipo !== "arrasto_arvore" && i.op.tipo !== "transferencia_explanada" && <Button size="sm" variant="outline" disabled={sync} onClick={() => setEditando(i)}><Pencil /> Editar</Button>}
                   <Button size="sm" variant="destructive" disabled={sync} onClick={() => descartar(i)}><Trash2 /> Descartar</Button>
                 </div>
               </div>

@@ -36,6 +36,7 @@ jobs:
           ])
           if len(arquivos) != 6:
               raise SystemExit(f"Esperados 6 arquivos SQL, encontrados {len(arquivos)}")
+          arquivos.extend(sorted(Path("supabase/migrations").glob("*.sql")))
           for arquivo in arquivos:
               parse_sql(arquivo.read_text(encoding="utf-8"))
               print(f"SQL sintaticamente válido (não aplicado): {arquivo}")

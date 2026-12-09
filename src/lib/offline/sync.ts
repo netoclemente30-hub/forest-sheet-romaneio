@@ -18,6 +18,16 @@ export function estaOnline(): boolean {
 
 // Executa uma operação contra o backend. Lança erro em caso de falha.
 export async function executarOp(op: Op, operacao?: string): Promise<void> {
+  if (op.tipo === 'toras_virtuais') {
+    const { error } = await supabase.rpc('sincronizar_toras_virtuais' as never, {
+      _company: op.empresa_id, _operacao: operacao ?? op.log.operacao_id,
+      _toras: op.toras, _remover: op.remover, _log: op.log,
+    } as never);
+    if (error) throw erroDaTransacao(error);
+    const { confirmarCacheVirtuais } = await import('@/lib/toras-virtuais-sync');
+    await confirmarCacheVirtuais(op.empresa_id);
+    return;
+  }
   if (op.tipo === 'estoque_operacao') {
     await enviarOperacao(op.tipo_operacao, op.empresa_id, op.dados, op.alvos, op.log, op.operacao);
     return;

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { arvoresQuery, autexQuery, torasQuery, type Arvore } from "@/lib/data";
 import { fmtM3 } from "@/lib/volume";
@@ -18,7 +18,8 @@ import { Pencil, Trash2, FileUp, Map as MapIcon, ChevronRight } from "lucide-rea
 import { fila } from '@/lib/offline/fila';
 import { capturarLog } from '@/lib/registro';
 import { guardarRascunho } from '@/lib/offline/rascunho';
-import { lerTorasVirtuais, type ToraVirtual } from "@/lib/toras-virtuais";
+import { useTorasVirtuais } from "@/hooks/useTorasVirtuais";
+import { getEmpresaAtiva } from "@/lib/empresa";
 
 export const Route = createFileRoute("/base/")({
   staticData: { sitemap: false },
@@ -41,7 +42,7 @@ function BasePage() {
   const arvores = useQuery(arvoresQuery);
   const toras = useQuery(torasQuery);
   const autex = useQuery(autexQuery);
-  const { isAdmin: adminEmpresa, isSuperAdmin } = useAuth();
+  const { isAdmin: adminEmpresa, isSuperAdmin, empresaId } = useAuth();
   const isAdmin = adminEmpresa || isSuperAdmin;
   const qc = useQueryClient();
   const [q, setQ] = useState("");
@@ -54,19 +55,8 @@ function BasePage() {
   const [editando, setEditando] = useState<Arvore | null>(null);
   const [form, setForm] = useState({ numero: "", nome_vulgar: "", nome_cientifico: "", cap: "", dap: "", altura: "", volume: "", categoria: "", picada: "", autex: "" });
   const [busyArvore, setBusyArvore] = useState(false);
-  const [virtuais, setVirtuais] = useState<ToraVirtual[]>([]);
-
-  useEffect(() => {
-    const atualizar = () => {
-      const pares = new Map<string, { empresa: string; autex: string }>();
-      for (const a of arvores.data ?? []) if (a.empresa_id && a.autex) pares.set(JSON.stringify([a.empresa_id, a.autex]), { empresa: a.empresa_id, autex: a.autex });
-      setVirtuais([...pares.values()].flatMap(({ empresa, autex }) => lerTorasVirtuais(empresa, autex).filter((t) => t.empresaId === empresa && t.autex === autex)));
-    };
-    atualizar();
-    window.addEventListener("focus", atualizar);
-    window.addEventListener("storage", atualizar);
-    return () => { window.removeEventListener("focus", atualizar); window.removeEventListener("storage", atualizar); };
-  }, [arvores.data]);
+  const consultaVirtuais = useTorasVirtuais(getEmpresaAtiva() ?? empresaId);
+  const virtuais = consultaVirtuais.toras;
 
   const volumesVirtuais = useMemo(() => {
     const volumes = new Map<string, number>();
@@ -248,7 +238,7 @@ function BasePage() {
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Árvores</div><div className="font-display text-xl font-bold">{resumo.quantidade}</div><div className="text-xs text-muted-foreground">exploráveis de {resumo.censo} no filtro</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. inventário</div><div className="font-display text-xl font-bold">{fmtM3(volInv)}</div></div>
         <div className="bg-card border rounded-lg p-2"><div className="text-xs text-muted-foreground">Vol. explorado</div><div className="font-display text-xl font-bold">{fmtM3(volEx)}</div></div>
-        <div className="bg-card border rounded-lg p-2"><div className="text-xs text-amber-700 dark:text-yellow-300">Saldo virtual</div><div className="font-display text-xl font-bold text-amber-700 dark:text-yellow-300">{fmtM3(saldoVirtual)}</div><div className="text-xs text-muted-foreground">m³ · simulação neste aparelho</div></div>
+        <div className="bg-card border rounded-lg p-2"><div className="text-xs text-amber-700 dark:text-yellow-300">Saldo virtual</div>{consultaVirtuais.isError && <p role="alert" className="text-xs text-destructive">Falha ao atualizar simulações compartilhadas. Confira a sincronização.</p>}<div className="font-display text-xl font-bold text-amber-700 dark:text-yellow-300">{fmtM3(saldoVirtual)}</div><div className="text-xs text-muted-foreground">m³ · simulação da empresa</div></div>
       </div>
       <div className="bg-card border rounded-xl divide-y">
         {lista.slice(0, lim).map((a) => {
