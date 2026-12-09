@@ -179,6 +179,17 @@ function BasePage() {
 
   const lista = useMemo(() => filtrarBase(candidatas, especiesSelecionadas, categoriasSelecionadas), [candidatas, especiesSelecionadas, categoriasSelecionadas]);
   const resumo = useMemo(() => resumoBase(lista), [lista]);
+  const resumoEssencias = useMemo(() => {
+    const especies = new Map<string, { nome: string; quantidade: number; volume: number }>();
+    for (const a of lista) {
+      const nome = a.nome_vulgar.trim() || "Não informada";
+      const item = especies.get(nome) ?? { nome, quantidade: 0, volume: 0 };
+      item.quantidade++;
+      item.volume += Number(a.volume) || 0;
+      especies.set(nome, item);
+    }
+    return [...especies.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [lista]);
   const filtrosAtivos = especiesSelecionadas.length > 0 || categoriasSelecionadas.length > 0;
   const alternarFiltro = (valor: string, selecionados: string[], atualizar: (valores: string[]) => void) => atualizar(selecionados.includes(valor) ? selecionados.filter(v => v !== valor) : [valor]);
   async function gerarPdfBase() {
@@ -198,18 +209,24 @@ function BasePage() {
     <div className="space-y-4">
       <h1 className="text-3xl font-bold uppercase">Base · Ficha de campo</h1>
       <div className="flex flex-wrap gap-2">{isAdmin && <Button asChild variant="outline"><Link to="/importar"><FileUp /> Importar PDF ou Excel</Link></Button>}<Button variant="outline" disabled={gerandoPdf || arvores.isLoading || toras.isLoading || consultaVirtuais.isLoading || !lista.length} onClick={() => void gerarPdfBase()}>Exportar árvores em PDF</Button></div>
-      <section className="space-y-2">
-        <div><h2 className="text-xl font-bold">Manejos e mapas exploratórios</h2><p className="text-sm text-muted-foreground">Abra uma AUTEX para acompanhar a ficha, o GPS e as árvores abatidas.</p></div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(autex.data ?? []).filter((a) => filtro === "encerradas" ? a.encerrado : !a.encerrado).map((a) => {
-            const exploraveis = filtrarArvoresAutex(arvores.data ?? [], a.numero, a.empresa_id);
-            const total = exploraveis.length;
-            const volume = exploraveis.reduce((s, arvore) => s + Number(arvore.volume ?? 0), 0);
-            return <Button asChild key={a.numero} variant="outline" className="h-auto min-h-20 justify-start p-3 text-left"><Link to="/base/$autex" params={{ autex: a.numero }}><MapIcon className="shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block break-words font-display text-lg font-bold">{a.numero}</span><span className="block text-xs font-normal text-muted-foreground">{total} árvores exploráveis · {fmtM3(volume)} m³{a.encerrado ? " · encerrado" : " · em andamento"}</span></span><ChevronRight className="shrink-0" /></Link></Button>;
-          })}
+      <details open className="rounded-xl border bg-card">
+        <summary className="cursor-pointer p-4 font-semibold">Resumo por essência · ficha de campo</summary>
+        <div className="space-y-3 border-t p-4">
+          <p className="text-xs text-muted-foreground">Quantidade e volume do inventário das árvores incluídas nos filtros atuais.</p>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Essência</th><th className="p-2 text-right">Árvores</th><th className="p-2 text-right">Volume (m³)</th></tr></thead><tbody>
+            {resumoEssencias.map((e) => <tr key={e.nome} className="border-b"><td className="p-2">{e.nome}</td><td className="p-2 text-right">{e.quantidade}</td><td className="p-2 text-right">{fmtM3(e.volume)}</td></tr>)}
+          </tbody></table></div>
+          {!resumoEssencias.length && <p className="text-sm text-muted-foreground">Nenhuma árvore nos filtros atuais.</p>}
+          <div className="text-sm font-semibold">Abrir AUTEX</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(autex.data ?? []).filter((a) => filtro === "encerradas" ? a.encerrado : !a.encerrado).map((a) => {
+              const exploraveis = filtrarArvoresAutex(arvores.data ?? [], a.numero, a.empresa_id);
+              const volume = exploraveis.reduce((s, arvore) => s + Number(arvore.volume ?? 0), 0);
+              return <Button asChild key={a.numero} variant="outline" className="h-auto min-h-20 justify-start p-3 text-left"><Link to="/base/$autex" params={{ autex: a.numero }}><MapIcon className="shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block break-words font-display text-lg font-bold">{a.numero}</span><span className="block text-xs font-normal text-muted-foreground">{exploraveis.length} árvores exploráveis · {fmtM3(volume)} m³{a.encerrado ? " · encerrado" : " · em andamento"}</span></span><ChevronRight className="shrink-0" /></Link></Button>;
+            })}
+          </div>
         </div>
-        {!autex.isLoading && !(autex.data ?? []).some((a) => filtro === "encerradas" ? a.encerrado : !a.encerrado) && <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Nenhum manejo nesta situação. Importe uma ficha com AUTEX para começar.</div>}
-      </section>
+      </details>
       <Input placeholder="Buscar nº, espécie, picada ou AUTEX" value={q} onChange={(e) => setQ(e.target.value)} className="h-11" />
       <div className="flex flex-wrap gap-2">
         {(["todas", "exploradas", "nao", "encerradas"] as Filtro[]).map((k) => (
