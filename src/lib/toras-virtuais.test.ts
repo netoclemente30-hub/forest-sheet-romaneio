@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao } from "./toras-virtuais";
+import { backupTorasVirtuais, exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao } from "./toras-virtuais";
 
 describe("toras virtuais", () => {
   it("aceita projeção de 150% e rejeita valores fora do intervalo", () => {
@@ -14,6 +14,15 @@ describe("toras virtuais", () => {
     expect(volumeDisponivelParaProjecao(10, 150, 2)).toBe(13);
     expect(() => sugerirToraVirtual(arvore, [fisica], [], 151, "empresa")).toThrow(/150/);
     expect(() => sugerirToraVirtual(arvore, [fisica], [], NaN, "empresa")).toThrow(/150/);
+  });
+  it("exporta cópia integral das simulações sem misturar empresas", async () => {
+    const arvore = { numero: 1, autex: "A", nome_vulgar: "Ipê", nome_cientifico: null, volume: 10, dap: 50, altura: 20 };
+    const fisica = { arvore: 1, autex: "A", secao: "A", volume: 2, d_topo1: 40, d_topo2: 42, d_pe1: 45, d_pe2: 46, comprimento: 5 };
+    const virtual = sugerirToraVirtual(arvore, [fisica], [], 150, "empresa")!;
+    const arquivo = backupTorasVirtuais("empresa", "A", [virtual]);
+    const texto = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsText(arquivo.blob); });
+    expect(JSON.parse(texto)).toMatchObject({ formato: "gestor-florestal-toras-virtuais", versao: 1, empresaId: "empresa", autex: "A", toras: [virtual] });
+    expect(() => backupTorasVirtuais("outra", "A", [virtual])).toThrow();
   });
   it("continua a sequência física", () => {
     expect(proximaSecao(["A", "E"])).toBe("F");

@@ -81,6 +81,15 @@ export function salvarTorasVirtuais(empresaId: string, autex: string, toras: Tor
   localStorage.setItem(chave(empresaId, autex), JSON.stringify(toras));
 }
 
+/** Cópia integral das simulações desta empresa e AUTEX, incluindo identificadores e datas. */
+export function backupTorasVirtuais(empresaId: string, autex: string, toras: ToraVirtual[]) {
+  if (!empresaId || !autex) throw new Error("Selecione a empresa e a AUTEX.");
+  if (toras.some(t => t.empresaId !== empresaId || t.autex !== autex)) throw new Error("As simulações não pertencem à empresa ou AUTEX selecionada.");
+  const conteudo = JSON.stringify({ formato: "gestor-florestal-toras-virtuais", versao: 1, empresaId, autex, exportadoEm: new Date().toISOString(), toras }, null, 2);
+  const nomeAutex = autex.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return { blob: new Blob([conteudo], { type: "application/json" }), nome: `backup_toras_virtuais_${nomeAutex}.json` };
+}
+
 /** CSV apenas de estimativas: o arquivo não declara que as medidas foram aferidas. */
 export function exportarVirtuaisSinaflor(toras: ToraVirtual[], empresaId: string, autex: string) {
   if (!empresaId || !autex || !toras.length) throw new Error("Selecione uma empresa, uma AUTEX e seções virtuais.");
