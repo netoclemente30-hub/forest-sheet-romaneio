@@ -344,6 +344,13 @@
       "when": 1795916091357,
       "tag": "0048_validar_protecao_cubagem_isolada",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796777475733,
+      "tag": "0049_compartilhar_toras_virtuais",
+      "breakpoints": true
     }
   ]
 }

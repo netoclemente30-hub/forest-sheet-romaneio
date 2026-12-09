@@ -237,7 +237,7 @@ function Painel({ empresa, chave,origemInicial }: { empresa: string; chave: stri
             setSalvandoEmitente(true);
             try {
               const log = await capturarLog("Cadastro fiscal do emitente", "Atualização do emitente da empresa");
-              const { error } = await supabase.from("empresa_emitente").upsert({ empresa_id: empresa, cadastro: cadastro as unknown as Json, atualizado_em: new Date().toISOString() });
+              const { error } = await supabase.from("empresa_emitente").upsert({ empresa_id: empresa, cadastro: cadastro as unknown as NonNullable<Json>, atualizado_em: new Date().toISOString() });
               if (error) throw error;
               setConta((atual) => ({ ...atual, cadastro }));
               setEmitenteAberto(false);

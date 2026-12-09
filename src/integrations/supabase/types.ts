@@ -22,6 +22,7 @@ export type Database = {
           nome: string
           user_agent: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           empresa_id?: string
@@ -61,6 +62,7 @@ export type Database = {
           operacao_id: string
           realizado_por: string
         }
+        ComputedFields: never
         Insert: {
           arvore: number
           autex: string
@@ -136,6 +138,7 @@ export type Database = {
           picada: string | null
           volume: number | null
         }
+        ComputedFields: never
         Insert: {
           abatida_em?: string | null
           altura?: number | null
@@ -199,6 +202,7 @@ export type Database = {
           limites_especies: Json | null
           numero: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           descricao?: string | null
@@ -233,6 +237,7 @@ export type Database = {
           envio_automatico: boolean
           escritorio: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           email?: string
@@ -260,17 +265,18 @@ export type Database = {
       empresa_emitente: {
         Row: {
           atualizado_em: string
-          cadastro: Json
+          cadastro: NonNullable<Json>
           empresa_id: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
-          cadastro?: Json
+          cadastro?: NonNullable<Json>
           empresa_id: string
         }
         Update: {
           atualizado_em?: string
-          cadastro?: Json
+          cadastro?: NonNullable<Json>
           empresa_id?: string
         }
         Relationships: [
@@ -289,6 +295,7 @@ export type Database = {
           empresa_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           empresa_id: string
@@ -318,6 +325,7 @@ export type Database = {
           nome: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           cnpj?: string | null
           created_at?: string
@@ -347,6 +355,7 @@ export type Database = {
           longitude: number | null
           nome: string
         }
+        ComputedFields: never
         Insert: {
           autex: string
           criado_em?: string
@@ -384,6 +393,7 @@ export type Database = {
           empresa_id: string
           spedy_company_id: string | null
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           cnpj?: string | null
@@ -426,6 +436,7 @@ export type Database = {
           status: string
           tentativa_em: string | null
         }
+        ComputedFields: never
         Insert: {
           ambiente?: string
           atualizado_em?: string
@@ -485,6 +496,7 @@ export type Database = {
           resultado: string | null
           usuario_id: string | null
         }
+        ComputedFields: never
         Insert: {
           acao: string
           criado_em?: string
@@ -547,6 +559,7 @@ export type Database = {
           status: string
           tentativa_em: string | null
         }
+        ComputedFields: never
         Insert: {
           ambiente?: string
           atualizado_em?: string
@@ -598,6 +611,7 @@ export type Database = {
           funcao: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           empresa_id: string
@@ -622,7 +636,7 @@ export type Database = {
       }
       itens_pacote_serrado: {
         Row: {
-          distribuicao_pecas: Json
+          distribuicao_pecas: NonNullable<Json>
           empresa_id: string
           especie: string
           grossura: number
@@ -633,8 +647,9 @@ export type Database = {
           total_pecas: number
           volume_m3: number
         }
+        ComputedFields: never
         Insert: {
-          distribuicao_pecas?: Json
+          distribuicao_pecas?: NonNullable<Json>
           empresa_id?: string
           especie: string
           grossura: number
@@ -646,7 +661,7 @@ export type Database = {
           volume_m3?: number
         }
         Update: {
-          distribuicao_pecas?: Json
+          distribuicao_pecas?: NonNullable<Json>
           empresa_id?: string
           especie?: string
           grossura?: number
@@ -679,6 +694,7 @@ export type Database = {
           nome_arquivo: string
           tamanho_bytes: number
         }
+        ComputedFields: never
         Insert: {
           arquivo_path: string
           atualizado_em?: string
@@ -725,6 +741,7 @@ export type Database = {
           empresa_id: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           cpf?: string | null
           created_at?: string
@@ -762,6 +779,7 @@ export type Database = {
           publico_id: string | null
           toras_origem: string[]
         }
+        ComputedFields: never
         Insert: {
           autex?: string
           created_at?: string
@@ -806,6 +824,7 @@ export type Database = {
           empresa_id: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           empresa_id?: string
@@ -839,6 +858,7 @@ export type Database = {
           sessao_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           autex: string
           capturado_em?: string
@@ -901,6 +921,7 @@ export type Database = {
           user_email: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           acao: string
           aparelho_modelo?: string | null
@@ -957,6 +978,7 @@ export type Database = {
           pacote_id: string
           romaneio_id: string
         }
+        ComputedFields: never
         Insert: {
           empresa_id?: string
           pacote_id: string
@@ -1002,6 +1024,7 @@ export type Database = {
           recebido_em: string | null
           total_volume: number
         }
+        ComputedFields: never
         Insert: {
           cliente?: Json | null
           cpf?: string | null
@@ -1063,6 +1086,7 @@ export type Database = {
           total_pecas: number
           total_volume_m3: number
         }
+        ComputedFields: never
         Insert: {
           cliente_documento?: string
           cliente_nome: string
@@ -1108,23 +1132,24 @@ export type Database = {
       romaneios_serrados_importados: {
         Row: {
           atualizado_em: string
-          cab: Json
+          cab: NonNullable<Json>
           created_at: string
           empresa_id: string
           id: string
-          itens: Json
+          itens: NonNullable<Json>
           revisao: number
           total_pecas: number
           total_volume_m3: number
           ultima_operacao: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
-          cab: Json
+          cab: NonNullable<Json>
           created_at?: string
           empresa_id: string
           id: string
-          itens: Json
+          itens: NonNullable<Json>
           revisao?: number
           total_pecas: number
           total_volume_m3: number
@@ -1132,11 +1157,11 @@ export type Database = {
         }
         Update: {
           atualizado_em?: string
-          cab?: Json
+          cab?: NonNullable<Json>
           created_at?: string
           empresa_id?: string
           id?: string
-          itens?: Json
+          itens?: NonNullable<Json>
           revisao?: number
           total_pecas?: number
           total_volume_m3?: number
@@ -1156,17 +1181,18 @@ export type Database = {
         Row: {
           atualizado_em: string
           empresa_id: string
-          linhas: Json
+          linhas: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           empresa_id?: string
-          linhas?: Json
+          linhas?: NonNullable<Json>
         }
         Update: {
           atualizado_em?: string
           empresa_id?: string
-          linhas?: Json
+          linhas?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1207,6 +1233,7 @@ export type Database = {
           serrada_em: string | null
           volume: number
         }
+        ComputedFields: never
         Insert: {
           arrastada_em?: string | null
           arrastada_por?: string | null
@@ -1318,6 +1345,7 @@ export type Database = {
           numero: number
           volume: number
         }
+        ComputedFields: never
         Insert: {
           comprimento: number
           created_at?: string
@@ -1352,12 +1380,82 @@ export type Database = {
         }
         Relationships: []
       }
+      toras_virtuais: {
+        Row: {
+          arvore_numero: number
+          autex: string
+          company_id: string
+          created_at: string
+          dados: NonNullable<Json>
+          id: string
+          secao: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          arvore_numero: number
+          autex: string
+          company_id: string
+          created_at?: string
+          dados: NonNullable<Json>
+          id: string
+          secao: string
+          tipo?: string
+        }
+        Update: {
+          arvore_numero?: number
+          autex?: string
+          company_id?: string
+          created_at?: string
+          dados?: NonNullable<Json>
+          id?: string
+          secao?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "toras_virtuais_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      toras_virtuais_operacoes: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          created_at?: string
+          id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "toras_virtuais_operacoes_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1377,6 +1475,7 @@ export type Database = {
           placa: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           empresa_id?: string
@@ -1404,7 +1503,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      admin_minha_empresa: { Args: never; Returns: string }
+      admin_minha_empresa: { Args: Record<PropertyKey, never>; Returns: string }
       cubagem_smalian_tora: {
         Args: {
           _c: number
@@ -1454,16 +1553,16 @@ export type Database = {
         Args: { _arvores: Json; _empresa: string; _toras: Json }
         Returns: Json
       }
-      minha_empresa: { Args: never; Returns: string }
+      minha_empresa: { Args: Record<PropertyKey, never>; Returns: string }
       minha_empresa_situacao: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           limite: number
           status: string
           toras: number
         }[]
       }
-      minha_funcao: { Args: never; Returns: string }
+      minha_funcao: { Args: Record<PropertyKey, never>; Returns: string }
       origem_tora_legada: { Args: { d: Json }; Returns: string }
       pode_fiscal: { Args: { _empresa: string }; Returns: boolean }
       pode_funcao: {
@@ -1564,6 +1663,16 @@ export type Database = {
           _plaquetas: number[]
         }
         Returns: string
+      }
+      sincronizar_toras_virtuais: {
+        Args: {
+          _company: string
+          _log: Json
+          _operacao: string
+          _remover: Json
+          _toras: Json
+        }
+        Returns: undefined
       }
       tora_publica: {
         Args: { _id: string }
