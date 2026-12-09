@@ -20,6 +20,8 @@ import { capturarLog } from '@/lib/registro';
 import { guardarRascunho } from '@/lib/offline/rascunho';
 import { useTorasVirtuais } from "@/hooks/useTorasVirtuais";
 import { getEmpresaAtiva } from "@/lib/empresa";
+import { exportarPdfBase } from "@/lib/relatorio-base";
+import { salvarArquivo, type ArquivoGerado } from "@/lib/arquivo";
 
 export const Route = createFileRoute("/base/")({
   staticData: { sitemap: false },
@@ -46,6 +48,8 @@ function BasePage() {
   const isAdmin = adminEmpresa || isSuperAdmin;
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [pdfBase, setPdfBase] = useState<ArquivoGerado | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
   const [especiesSelecionadas, setEspeciesSelecionadas] = useState<string[]>([]);
   const [categoriasSelecionadas, setCategoriasSelecionadas] = useState<string[]>([]);
   const [filtro, setFiltro] = useState<Filtro>("todas");
@@ -177,6 +181,15 @@ function BasePage() {
   const resumo = useMemo(() => resumoBase(lista), [lista]);
   const filtrosAtivos = especiesSelecionadas.length > 0 || categoriasSelecionadas.length > 0;
   const alternarFiltro = (valor: string, selecionados: string[], atualizar: (valores: string[]) => void) => atualizar(selecionados.includes(valor) ? selecionados.filter(v => v !== valor) : [valor]);
+  async function gerarPdfBase() {
+    if (!toras.data || consultaVirtuais.isError) { toast.error("Não foi possível carregar as seções para o relatório."); return; }
+    setGerandoPdf(true);
+    try {
+      const nomes: Record<Filtro, string> = { todas: "Todas", exploradas: "Exploradas", nao: "Não exploradas", encerradas: "Encerradas" };
+      setPdfBase(await exportarPdfBase(lista, toras.data, virtuais, nomes[filtro]));
+    } catch { toast.error("Não foi possível gerar o PDF."); }
+    finally { setGerandoPdf(false); }
+  }
   const volInv = resumo.volume;
   const volEx = lista.reduce((n, a) => n + (volExpl.get(chaveArvore(a.numero, a.autex)) ?? 0), 0);
   const saldoVirtual = lista.reduce((n, a) => n + (volumesVirtuais.get(JSON.stringify([a.empresa_id, a.autex, a.numero])) ?? 0), 0);
@@ -184,7 +197,7 @@ function BasePage() {
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-bold uppercase">Base · Ficha de campo</h1>
-      {isAdmin && <Button asChild variant="outline"><Link to="/importar"><FileUp /> Importar PDF ou Excel</Link></Button>}
+      <div className="flex flex-wrap gap-2">{isAdmin && <Button asChild variant="outline"><Link to="/importar"><FileUp /> Importar PDF ou Excel</Link></Button>}<Button variant="outline" disabled={gerandoPdf || arvores.isLoading || toras.isLoading || consultaVirtuais.isLoading || !lista.length} onClick={() => void gerarPdfBase()}>Exportar árvores em PDF</Button></div>
       <section className="space-y-2">
         <div><h2 className="text-xl font-bold">Manejos e mapas exploratórios</h2><p className="text-sm text-muted-foreground">Abra uma AUTEX para acompanhar a ficha, o GPS e as árvores abatidas.</p></div>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -285,6 +298,7 @@ function BasePage() {
         {!arvores.isLoading && lista.length === 0 && <div className="p-4 text-sm text-muted-foreground">Nenhuma árvore. Importe sua planilha pela tela inicial.</div>}
       </div>
       {lista.length > lim && <Button variant="outline" className="w-full" onClick={() => setLim(lim + 200)}>Mostrar mais</Button>}
+      <Dialog open={!!pdfBase} onOpenChange={(aberto) => { if (!aberto) setPdfBase(null); }}><DialogContent><DialogHeader><DialogTitle>Relatório pronto</DialogTitle></DialogHeader>{pdfBase && <Button onClick={() => void salvarArquivo(pdfBase).catch(() => toast.error("Não foi possível salvar o PDF."))}>Salvar ou compartilhar PDF</Button>}</DialogContent></Dialog>
       <Dialog open={isAdmin && !!editando} onOpenChange={(o) => { if (!o) setEditando(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Editar árvore {editando?.numero}</DialogTitle></DialogHeader>
