@@ -1013,6 +1013,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           data: string
+          descricao_rota: string
           empresa_id: string | null
           id: string
           julieta: string | null
@@ -1031,6 +1032,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           data?: string
+          descricao_rota?: string
           empresa_id?: string | null
           id?: string
           julieta?: string | null
@@ -1048,6 +1050,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           data?: string
+          descricao_rota?: string
           empresa_id?: string | null
           id?: string
           julieta?: string | null

@@ -365,6 +365,13 @@
       "when": 1796923111692,
       "tag": "0051_restringir_update_toras_virtuais_a_dados",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796946323076,
+      "tag": "0052_romaneios_descricao_rota",
+      "breakpoints": true
     }
   ]
 }
