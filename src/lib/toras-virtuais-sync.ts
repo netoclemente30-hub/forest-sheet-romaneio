@@ -1,7 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fila, type Fila, type ItemFila } from './offline/fila';
 import { idb } from './offline/db';
-import { comCache, guardarCopiaOffline } from './offline/cache';
+import { comCache, guardarCopiaOffline, lerCache } from './offline/cache';
 import { capturarLog } from './registro';
 import { getEmpresaAtiva, lerEmpresaSalva } from './empresa';
 import { sessaoDoAparelho } from './offline/sessao';
@@ -14,6 +14,7 @@ export function validarVirtuais(toras: ToraVirtual[], empresa: string, autex?: s
   const unicas = new Map<string, ToraVirtual>();
   for (const t of toras) {
     if (!t || t.empresaId !== empresa || (autex !== undefined && t.autex !== autex)) throw new Error('A cópia pertence a outra empresa ou AUTEX.');
+    if ((t.lancadaEm != null && !Number.isFinite(Date.parse(t.lancadaEm))) || (t.lancadaPor != null && typeof t.lancadaPor !== 'string')) throw new Error('Status de lançamento Sinaflor inválido.');
     if (!t.autex?.trim() || !Number.isInteger(t.arvore) || t.arvore <= 0 || !/^[A-Z0-9_-]{1,12}$/.test(t.secao)
       || ![t.dTopo1, t.dTopo2, t.dPe1, t.dPe2, t.comprimento, t.volumeProjetado].every(v => Number.isFinite(v) && v > 0)
       || !Number.isFinite(t.percentualProjetado) || t.percentualProjetado < 1 || t.percentualProjetado > 150
@@ -28,8 +29,18 @@ export function validarVirtuais(toras: ToraVirtual[], empresa: string, autex?: s
 
 export function projetarVirtuais(base: ToraVirtual[], itens: ItemFila[], empresa: string): ToraVirtual[] {
   const mapa = new Map(base.filter(t => t.empresaId === empresa).map(t => [chaveVirtual(t), t]));
-  for (const { op, estado } of itens) {
+  for (const { op, estado, erro } of itens) {
     if (estado === 'enviado' || op.tipo !== 'toras_virtuais' || op.empresa_id !== empresa) continue;
+    if (op.lancamento) {
+      for (const t of op.toras) {
+        const atual = mapa.get(chaveVirtual(t));
+        if (!atual || t.empresaId !== empresa) continue;
+        if (op.lancamento.reverter) {
+          if (!erro && (atual.lancadaEm ?? null) === (t.lancadaEm ?? null)) mapa.set(chaveVirtual(t), { ...atual, lancadaEm: null, lancadaPor: null });
+        } else if (!atual.lancadaEm) mapa.set(chaveVirtual(t), { ...atual, lancadaEm: op.lancamento.em, lancadaPor: op.lancamento.por });
+      }
+      continue;
+    }
     for (const t of op.toras) if (t.empresaId === empresa && !mapa.has(chaveVirtual(t))) mapa.set(chaveVirtual(t), t);
     for (const t of op.remover) if (t.empresaId === empresa) mapa.delete(chaveVirtual(t));
   }
@@ -49,6 +60,23 @@ export async function enfileirarVirtuais(empresa: string, toras: ToraVirtual[], 
   const log = await capturarLog('Simulações virtuais', `${validadas.length} inclusão(ões), ${excluidas.length} exclusão(ões) · sem alteração de estoque`);
   await confirmarContexto(empresa, usuario);
   await f.enfileirar({ tipo: 'toras_virtuais', empresa_id: empresa, toras: validadas, remover: excluidas, log });
+}
+
+/** Captures the exact batch and original status before durable offline enqueue. */
+export async function confirmarLancamentoVirtuais(empresaId: string, ids: readonly string[], reverter = false): Promise<void> {
+  const usuario = await confirmarContexto(empresaId);
+  const unicos = new Set(ids);
+  if (!unicos.size) throw new Error('Selecione ao menos uma seção virtual.');
+  const base = await lerCache<ToraVirtual>('toras-virtuais-compartilhadas', empresaId) ?? [];
+  const atuais = projetarVirtuais(base, await fila().listar(), empresaId);
+  const toras = atuais.filter(t => unicos.has(t.id));
+  if (toras.length !== unicos.size) throw new Error('Uma seção não está disponível nesta empresa. Atualize a lista antes de confirmar.');
+  const selecionadas = toras.filter(t => reverter ? !!t.lancadaEm : !t.lancadaEm);
+  if (!selecionadas.length) return;
+  const log = await capturarLog(reverter ? 'Desfazer confirmação Sinaflor' : 'Confirmar lançamento Sinaflor', `${selecionadas.length} seções virtuais · confirmação manual, sem alteração de estoque`);
+  await confirmarContexto(empresaId, usuario);
+  await fila().enfileirar({ tipo: 'toras_virtuais', empresa_id: empresaId, toras: selecionadas, remover: [],
+    lancamento: { em: log.criado_em, por: usuario, reverter }, log });
 }
 
 // The marker is written AFTER durable queue intent. A crash between them can

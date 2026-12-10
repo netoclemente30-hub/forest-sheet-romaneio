@@ -24,6 +24,8 @@ export type ToraVirtual = {
   regraDiametros?: "menores-v1";
   tipo?: 'virtual';
   origemEstimativa?: 'dap-v1' | 'dap-v2';
+  lancadaEm?: string | null;
+  lancadaPor?: string | null;
 };
 
 type ArvoreEstimativa = { numero: number; autex: string; nome_vulgar: string; nome_cientifico: string | null; volume: number | string | null; dap: number | string | null; altura: number | string | null };
@@ -143,12 +145,26 @@ export function backupTorasVirtuais(empresaId: string, autex: string, toras: Tor
   return { blob: new Blob([conteudo], { type: "application/json" }), nome: `backup_toras_virtuais_${nomeAutex}.json` };
 }
 
-/** CSV apenas de estimativas: o arquivo não declara que as medidas foram aferidas. */
+export type StatusVirtual = 'pendentes' | 'lancadas' | 'todas';
+export function filtrarStatusVirtuais(toras: readonly ToraVirtual[], status: StatusVirtual): ToraVirtual[] {
+  return toras.filter(t => status === 'todas' || (status === 'lancadas' ? !!t.lancadaEm : !t.lancadaEm));
+}
+
+export function pendentesVirtuaisSinaflor(toras: readonly ToraVirtual[]): ToraVirtual[] {
+  const identidade = (t: ToraVirtual) => JSON.stringify([t.empresaId, t.autex, t.arvore, t.secao.trim().toUpperCase()]);
+  const confirmadas = new Set(toras.filter(t => t.lancadaEm).map(identidade));
+  return toras.filter(t => !t.lancadaEm && !confirmadas.has(identidade(t)));
+}
+
+/** CSV apenas de estimativas pendentes; gerar arquivo nunca confirma lançamento. */
 export function exportarVirtuaisSinaflor(toras: ToraVirtual[], empresaId: string, autex: string) {
   if (!empresaId || !autex || !toras.length) throw new Error("Selecione uma empresa, uma AUTEX e seções virtuais.");
+  if (toras.some(t => t.empresaId !== empresaId || t.autex !== autex)) throw new Error('As simulações não pertencem à empresa ou AUTEX selecionada.');
+  const pendentes = pendentesVirtuaisSinaflor(toras);
+  if (!pendentes.length) throw new Error('Nenhuma seção pendente para exportar. Desfaça a confirmação para reexportar.');
   const chaves = new Set<string>();
   const decimal = (v: number) => String(Math.round((v + Number.EPSILON) * 10000) / 10000).replace(".", ",");
-  const linhas = [...toras].sort((a, b) => a.arvore - b.arvore || a.secao.localeCompare(b.secao)).map((t) => {
+  const linhas = [...pendentes].sort((a, b) => a.arvore - b.arvore || a.secao.localeCompare(b.secao)).map((t) => {
     const secao = t.secao.trim().toUpperCase();
     if (t.empresaId !== empresaId || t.autex !== autex || !Number.isInteger(t.arvore) || t.arvore <= 0 || !/^[A-Z0-9_-]{1,12}$/.test(secao) || ![t.dTopo1,t.dTopo2,t.dPe1,t.dPe2,t.comprimento].every((v) => Number.isFinite(v) && v > 0)) throw new Error("Há seção virtual com identificação ou medidas inválidas.");
     const chave = `${t.arvore}|${secao}`;

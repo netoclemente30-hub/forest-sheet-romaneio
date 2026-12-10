@@ -6,6 +6,7 @@ import { sincronizar, executarOp } from './offline/sync';
 import { informarConexao } from './offline/conexao';
 import { migrarFonteVirtual, migrarVirtuaisLocais, projetarVirtuais, validarVirtuais } from './toras-virtuais-sync';
 import { lerCopiaVirtuais } from './toras-virtuais-restaurar';
+import { confirmarLancamentoVirtuais } from './toras-virtuais-sync';
 import { exportarTorasVirtuais, type ToraVirtual } from './toras-virtuais';
 
 const rpc = vi.hoisted(() => vi.fn(async () => ({ error: null })));
@@ -30,6 +31,38 @@ beforeEach(async () => {
 });
 
 describe('compartilhamento virtual offline', () => {
+  it('confirma e desfaz offline somente o lote exato, sem alterar medidas', async () => {
+    const a = tora(), b = tora(2);
+    await idb.put('cache', { dados: [a, b] }, 'usuario:empresa:toras-virtuais-compartilhadas');
+    await confirmarLancamentoVirtuais('empresa', [a.id, a.id]);
+    let itens = await idb.getAll<ItemFila>('fila');
+    expect(itens).toHaveLength(1);
+    const confirmado = projetarVirtuais([a, b], itens, 'empresa');
+    expect(confirmado[0]).toEqual({ ...a, lancadaEm: log.criado_em, lancadaPor: 'usuario' });
+    expect(confirmado[1]).toEqual(b);
+    await confirmarLancamentoVirtuais('empresa', [a.id]);
+    expect(await idb.getAll('fila')).toHaveLength(1);
+    await confirmarLancamentoVirtuais('empresa', [a.id], true);
+    itens = (await idb.getAll<ItemFila>('fila')).sort((x, y) => x.criadoEm - y.criadoEm);
+    expect(projetarVirtuais([a, b], itens, 'empresa')[0]).toMatchObject({ lancadaEm: null, lancadaPor: null });
+    expect(a.lancadaEm).toBeUndefined();
+    await expect(confirmarLancamentoVirtuais('outra', [a.id])).rejects.toThrow(/empresa/);
+    await expect(confirmarLancamentoVirtuais('empresa', ['inexistente'])).rejects.toThrow(/disponível/);
+  });
+  it('não ressuscita excluídas nem libera exportação após reversão em conflito', () => {
+    const t = { ...tora(), lancadaEm: log.criado_em, lancadaPor: 'usuario' };
+    const reversao: Op = { tipo: 'toras_virtuais', empresa_id: 'empresa', toras: [t], remover: [], log, lancamento: { em: log.criado_em, por: 'usuario', reverter: true } };
+    expect(projetarVirtuais([], [item(reversao)], 'empresa')).toEqual([]);
+    expect(projetarVirtuais([t], [{ ...item(reversao), erro: 'conflito' }], 'empresa')).toEqual([t]);
+    const recente = { ...t, lancadaEm: '2026-12-11T12:00:00Z' };
+    expect(projetarVirtuais([recente], [item(reversao)], 'empresa')).toEqual([recente]);
+  });
+  it('envia confirmação pelo RPC existente com metadados e snapshots', async () => {
+    const t = tora();
+    const operacao: Op = { tipo: 'toras_virtuais', empresa_id: 'empresa', toras: [t], remover: [], log, lancamento: { em: log.criado_em, por: 'usuario', reverter: false } };
+    await executarOp(operacao, 'operacao');
+    expect(rpc).toHaveBeenCalledWith('sincronizar_toras_virtuais', expect.objectContaining({ _toras: [t], _remover: [], _log: { ...log, confirmacao_sinaflor: { em: log.criado_em, reverter: false } } }));
+  });
   it('migra 155 seções locais uma vez e preserva a cópia original', async () => {
     const toras = Array.from({ length: 155 }, (_, i) => tora(i + 1));
     const chave = 'toras-virtuais:v1:empresa:A';

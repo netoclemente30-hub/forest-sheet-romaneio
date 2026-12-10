@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { backupTorasVirtuais, exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao, listarArvoresEmPeParaSimular, simularArvoreEmPe } from "./toras-virtuais";
 import { volumeTora } from './volume';
+import { filtrarStatusVirtuais, pendentesVirtuaisSinaflor } from './toras-virtuais';
+
+describe('confirmação Sinaflor e exportações sucessivas', () => {
+  it('exclui confirmadas, preserva pendentes ao baixar e permite reexportar após desfazer', async () => {
+    const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
+    const [b] = simularArvoreEmPe({ ...emPe, numero: 2 }, 70, 'empresa');
+    const lancada = { ...a!, lancadaEm: '2026-12-10T12:00:00Z', lancadaPor: 'usuario' };
+    const ler = (blob: Blob) => new Promise<string>(resolve => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsText(blob); });
+    const primeira = await ler(exportarVirtuaisSinaflor([lancada, b!], 'empresa', 'A').blob);
+    expect(primeira).toBe(await ler(exportarVirtuaisSinaflor([b!], 'empresa', 'A').blob));
+    expect(b!.lancadaEm).toBeUndefined();
+    expect(() => exportarVirtuaisSinaflor([lancada, { ...b!, lancadaEm: lancada.lancadaEm }], 'empresa', 'A')).toThrow(/pendente/i);
+    expect(pendentesVirtuaisSinaflor([{ ...lancada, lancadaEm: null }, b!])).toHaveLength(2);
+    expect(filtrarStatusVirtuais([lancada, b!], 'pendentes')).toEqual([b]);
+    expect(filtrarStatusVirtuais([lancada, b!], 'lancadas')).toEqual([lancada]);
+    expect(filtrarStatusVirtuais([lancada, b!], 'todas')).toHaveLength(2);
+  });
+  it('não reexporta cópia antiga da mesma identidade já confirmada', () => {
+    const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
+    expect(pendentesVirtuaisSinaflor([t!, { ...t!, id: 'outro', lancadaEm: '2026-12-10T12:00:00Z' }])).toEqual([]);
+  });
+});
 
 const emPe = { numero: 1, autex: 'A', empresa_id: 'empresa', categoria: 'A explorar', nome_vulgar: 'Ipê', nome_cientifico: null, volume: 2, dap: 50, altura: 20, cap: 157, abatida_em: null, nao_abatida_motivo: null };
 describe('assistente de árvores em pé', () => {
