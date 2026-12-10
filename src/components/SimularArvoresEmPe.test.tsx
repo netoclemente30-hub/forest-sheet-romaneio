@@ -19,6 +19,7 @@ it('confirma a prévia e avança somente após gravação durável, sem fechar',
   const salvar = vi.fn((_toras: ToraVirtual[]) => new Promise<void>(r => { resolver = r; }));
   abrir(salvar);
   expect(screen.getByText('CAP (cm)')).toBeInTheDocument();
+  expect(screen.getByText(/DAP ficha: 50 cm/)).toHaveTextContent('Pé simulado: 47,5 / 46,5 cm (redução: 5% / 7%)');
   expect(screen.getByText(/Árvore 1 de 3/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar e próxima' }));
   expect(screen.getByRole('button', { name: 'Pular' })).toBeDisabled();
@@ -26,7 +27,7 @@ it('confirma a prévia e avança somente após gravação durável, sem fechar',
   resolver();
   await waitFor(() => expect(screen.getByText(/Árvore 2 de 3/)).toBeInTheDocument());
   expect(salvar).toHaveBeenCalledTimes(1);
-  expect(salvar.mock.calls[0]?.[0]).toMatchObject([{ arvore: 1, tipo: 'virtual', dPe1: 50 }]);
+  expect(salvar.mock.calls[0]?.[0]).toMatchObject([{ arvore: 1, tipo: 'virtual', dPe1: 47.5 }]);
   expect(screen.getByRole('region', { name: 'Assistente de simulação' })).toBeInTheDocument();
 });
 it('pula sem gravar e pede confirmação para simular somente as restantes', async () => {

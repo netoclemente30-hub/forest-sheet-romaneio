@@ -4,6 +4,33 @@ import { volumeTora } from './volume';
 
 const emPe = { numero: 1, autex: 'A', empresa_id: 'empresa', categoria: 'A explorar', nome_vulgar: 'Ipê', nome_cientifico: null, volume: 2, dap: 50, altura: 20, cap: 157, abatida_em: null, nao_abatida_motivo: null };
 describe('assistente de árvores em pé', () => {
+  it.each([5, 20, 50, 50.1234, 99.99, 150])('mantém topo < pé < DAP para DAP %s cm', dap => {
+    const [t] = simularArvoreEmPe({ ...emPe, dap }, 70, 'empresa');
+    expect(t!.dPe1).toBe(Math.floor(dap * 0.95 * 100) / 100);
+    for (const pe of [t!.dPe1, t!.dPe2]) {
+      expect(pe).toBeGreaterThan(0); expect(pe).toBeLessThan(dap);
+      for (const topo of [t!.dTopo1, t!.dTopo2]) expect(topo).toBeLessThan(pe);
+    }
+    expect(t!.dTopo1 / t!.dPe1).toBeGreaterThanOrEqual(0.88);
+    expect(t!.dTopo2 / t!.dPe2).toBeGreaterThanOrEqual(0.88);
+    expect(t!.dTopo1 / t!.dPe1).toBeLessThanOrEqual(0.92);
+    expect(t!.dTopo2 / t!.dPe2).toBeLessThanOrEqual(0.92);
+    expect(t!.dPe1 - t!.dPe2).toBeCloseTo(Math.min(1, t!.dPe1 * 0.05), 1);
+    expect(t!.volumeProjetado).toBeLessThanOrEqual(1.4001);
+  });
+  it('rejeita DAP minúsculo em vez de gerar diâmetros nulos', () => {
+    expect(() => simularArvoreEmPe({ ...emPe, dap: 0.01 }, 70, 'empresa')).toThrow(/DAP insuficiente/);
+  });
+  it('mantém as medidas em tentativas repetidas e a redução progressiva após uma virtual', () => {
+    const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
+    const [b] = simularArvoreEmPe(emPe, 70, 'empresa');
+    for (const campo of ['dPe1', 'dPe2', 'dTopo1', 'dTopo2', 'comprimento', 'volumeProjetado'] as const) expect(a![campo]).toBe(b![campo]);
+    const proxima = sugerirToraVirtual(emPe, [], [a!], 150, 'empresa')!;
+    expect(proxima.secao).toBe('B');
+    expect(proxima.regraDiametros).toBe('menores-v1');
+    for (const campo of ['dPe1', 'dPe2', 'dTopo1', 'dTopo2'] as const) expect(proxima[campo]).toBeLessThanOrEqual(a![campo] * 0.95);
+    expect(a!.dPe1).toBe(47.5);
+  });
   it('seleciona as três categorias exploráveis e ordena sem alterar o inventário', () => {
     const arvores = [{ ...emPe, numero: 3, categoria: 'Comercial' }, { ...emPe, numero: 2, categoria: ' Explorável ' }, emPe, { ...emPe, numero: 4, categoria: 'Substituta' }, { ...emPe, numero: 5, categoria: 'Porta semente' }];
     expect(listarArvoresEmPeParaSimular(arvores, [], [], 'A', 'empresa').map(a => a.numero)).toEqual([1, 2, 3]);
@@ -24,7 +51,7 @@ describe('assistente de árvores em pé', () => {
   });
   it('gera primeira seção exclusivamente virtual com DAP e cubagem Smalian', () => {
     const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
-    expect(t).toMatchObject({ secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v1', dPe1: 50, dPe2: 50, dTopo1: 45, dTopo2: 45, percentualProjetado: 70 });
+    expect(t).toMatchObject({ secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v2', dPe1: 47.5, dPe2: 46.5, dTopo1: 42.75, dTopo2: 41.85, percentualProjetado: 70 });
     expect(t!.volumeProjetado).toBeCloseTo(1.4, 4);
     expect(t!.comprimento).toBeLessThanOrEqual(emPe.altura);
     expect(t!.volumeProjetado).toBe(volumeTora({ d_pe1: t!.dPe1, d_pe2: t!.dPe2, d_topo1: t!.dTopo1, d_topo2: t!.dTopo2, comprimento: t!.comprimento }));
@@ -34,7 +61,7 @@ describe('assistente de árvores em pé', () => {
   });
   it('usa DAP, não CAP, e limita o comprimento sem inventar volume para atingir a meta', () => {
     const [t] = simularArvoreEmPe({ ...emPe, dap: 20, altura: 2 }, 150, 'empresa');
-    expect(t!.dPe1).toBe(20); expect(t!.comprimento).toBe(2);
+    expect(t!.dPe1).toBe(19); expect(t!.comprimento).toBe(2);
     expect(t!.volumeProjetado).toBeLessThan(emPe.volume * 1.5);
     const [maior] = simularArvoreEmPe({ ...emPe, dap: 40, altura: 2 }, 150, 'empresa');
     expect(maior!.volumeProjetado).toBeGreaterThan(t!.volumeProjetado);

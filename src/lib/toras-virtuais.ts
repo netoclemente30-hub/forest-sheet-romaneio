@@ -23,7 +23,7 @@ export type ToraVirtual = {
   comprimento: number;
   regraDiametros?: "menores-v1";
   tipo?: 'virtual';
-  origemEstimativa?: 'dap-v1';
+  origemEstimativa?: 'dap-v1' | 'dap-v2';
 };
 
 type ArvoreEstimativa = { numero: number; autex: string; nome_vulgar: string; nome_cientifico: string | null; volume: number | string | null; dap: number | string | null; altura: number | string | null };
@@ -52,7 +52,7 @@ export function listarArvoresEmPeParaSimular<T extends ArvorePendente>(
     && !ocupadas.has(a.numero)).sort((a, b) => a.numero - b.numero);
 }
 
-/** Estimated first section, never a measurement: Smalian, foot = DAP, top = 90% DAP.
+/** Estimated first section: foot <= 95% DAP, top = 90% of each foot diameter.
  * The target determines length, capped by recorded height (no invented height).
  * Existing continuation estimates keep their previous smaller-diameters rule.
  */
@@ -61,16 +61,25 @@ export function simularArvoreEmPe(arvore: ArvoreEstimativa & ArvorePendente, per
   if (!Number.isFinite(percentual) || percentual < 1 || percentual > 150) throw new Error('Informe um aproveitamento projetado entre 1% e 150%.');
   const dap = Number(arvore.dap), altura = Number(arvore.altura), volume = Number(arvore.volume);
   if (![dap, altura, volume].every(v => Number.isFinite(v) && v > 0)) throw new Error(`Árvore ${arvore.numero}: preencha DAP, altura e volume do inventário com valores positivos.`);
-  const medidas = { d_pe1: dap, d_pe2: dap, d_topo1: arred(dap * 0.9), d_topo2: arred(dap * 0.9) };
+  const reduzir = (v: number) => Math.floor(v * 100) / 100;
+  const pe1 = reduzir(dap * 0.95);
+  // Deterministic ovality: 1 cm for ordinary logs, capped for small diameters.
+  // No randomness: preview, batch and retry use exactly the same dimensions.
+  const pe2 = reduzir(pe1 - Math.min(1, pe1 * 0.05));
+  const medidas = { d_pe1: pe1, d_pe2: pe2, d_topo1: reduzir(pe1 * 0.9), d_topo2: reduzir(pe2 * 0.9) };
+  if (!Object.values(medidas).every(v => Number.isFinite(v) && v > 0)
+    || !(pe1 < dap && pe2 < dap && Math.max(medidas.d_topo1, medidas.d_topo2) < Math.min(pe1, pe2))) {
+    throw new Error(`Árvore ${arvore.numero}: DAP insuficiente para diâmetros virtuais positivos e menores que o inventário.`);
+  }
   // Unrounded area prevents the rounded 1 m volume from drifting over the target.
-  const area = Math.PI / 8 * ((medidas.d_pe1 / 100) ** 2 + (medidas.d_topo1 / 100) ** 2);
+  const area = Math.PI / 8 * (((pe1 + pe2) / 200) ** 2 + ((medidas.d_topo1 + medidas.d_topo2) / 200) ** 2);
   const comprimento = Math.floor(Math.min(altura, volume * percentual / 100 / area) * 10000) / 10000;
   const volumeProjetado = volumeTora({ ...medidas, comprimento });
   if (![comprimento, volumeProjetado, medidas.d_topo1].every(v => Number.isFinite(v) && v > 0)) throw new Error(`Árvore ${arvore.numero}: as medidas são insuficientes para uma seção virtual válida.`);
   return [{ id: crypto.randomUUID(), criadaEm: new Date().toISOString(), empresaId: empresa,
-    autex: arvore.autex, arvore: arvore.numero, secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v1',
+    autex: arvore.autex, arvore: arvore.numero, secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v2',
     especie: arvore.nome_vulgar, nomeCientifico: arvore.nome_cientifico, percentualProjetado: percentual,
-    volumeProjetado, dTopo1: medidas.d_topo1, dTopo2: medidas.d_topo2, dPe1: dap, dPe2: dap, comprimento }];
+    volumeProjetado, dTopo1: medidas.d_topo1, dTopo2: medidas.d_topo2, dPe1: pe1, dPe2: pe2, comprimento }];
 }
 
 export function proximaSecao(secoes: Array<string | null | undefined>): string {

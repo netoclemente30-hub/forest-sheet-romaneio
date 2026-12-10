@@ -55,10 +55,11 @@ export function SimularArvoresEmPe({ pendentes, empresa, percentual, pronto, sal
           <div><dt>Volume do inventário (m³)</dt><dd>{medida(atual.volume)}</dd></div>
           <div><dt>Percentual alvo</dt><dd>{percentual}%</dd></div>
         </dl>
-        <p className="text-xs text-muted-foreground">Estimativa: pé = DAP, topo = 90% do DAP; comprimento limitado à altura do inventário. Volume por Smalian. Ajuste a meta no campo de aproveitamento da aba.</p>
+        <p className="text-xs text-muted-foreground">Estimativa automática: pé 1 = 95% do DAP (-5%), pé 2 até 1 cm menor; topo = 90% de cada diâmetro do pé. Comprimento limitado à altura do inventário e volume por Smalian. Ajuste a meta no campo de aproveitamento da aba.</p>
         {previa.erro && <p role="alert" className="text-sm text-destructive">{previa.erro} Você pode pular esta árvore.</p>}
         {previa.toras.map(t => <div key={t.id} className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
           <b>Seção {t.secao} · VIRTUAL</b>
+          <p>DAP ficha: {medida(atual.dap)} cm → Pé simulado: {medida(t.dPe1)} / {medida(t.dPe2)} cm (redução: {medida((1 - t.dPe1 / Number(atual.dap)) * 100)}% / {medida((1 - t.dPe2 / Number(atual.dap)) * 100)}%) | Topo: {medida(t.dTopo1)} / {medida(t.dTopo2)} cm</p>
           <p>Pé 1 / 2: {medida(t.dPe1)} / {medida(t.dPe2)} cm · Topo 1 / 2: {medida(t.dTopo1)} / {medida(t.dTopo2)} cm</p>
           <p>Comprimento: {medida(t.comprimento)} m · Volume sugerido: {fmtM3(t.volumeProjetado)} m³</p>
           <p>Aproveitamento estimado: {medida(t.volumeProjetado / Number(atual.volume) * 100)}% · Meta: {percentual}%</p>
