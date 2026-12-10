@@ -351,6 +351,20 @@
       "when": 1796777475733,
       "tag": "0049_compartilhar_toras_virtuais",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796923060420,
+      "tag": "0050_confirmar_sinaflor_toras_virtuais",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796923111692,
+      "tag": "0051_restringir_update_toras_virtuais_a_dados",
+      "breakpoints": true
     }
   ]
 }
