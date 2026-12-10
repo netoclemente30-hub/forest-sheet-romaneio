@@ -3,6 +3,65 @@ import type { ArrastoArvore } from "./arrasto-arvore";
 import type { Coordenada } from "./exploracao";
 import { coordenadaValida, distanciaMetros, validarAbateProximo } from "./exploracao";
 import { validarArrastoArvore } from "./arrasto-arvore";
+import { categoriaExploravel } from './arvores-exploraveis';
+
+export const GRUPOS_MAPA = {
+  exploraveis: { label: 'Exploráveis (em pé)', cor: '#16a34a' },
+  abatidas: { label: 'Abatidas / Exploradas', cor: '#2563eb' },
+  substitutas: { label: 'Substitutas', cor: '#eab308' },
+  porta_semente: { label: 'Porta-semente', cor: '#dc2626' },
+  outras: { label: 'Remanescentes / Outras', cor: '#9333ea' },
+} as const;
+export type GrupoMapa = keyof typeof GRUPOS_MAPA;
+export type FiltroMapa = 'geral' | GrupoMapa;
+type SituacaoArvore = Pick<Arvore, 'categoria' | 'abatida_em' | 'nao_abatida_motivo'> & {
+  explorada?: boolean; encerrada?: boolean; status?: string | null;
+};
+const normalizarMapa = (s: string | null | undefined) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[-_\s]+/g, ' ');
+
+/** Physical evidence wins over category; a recorded refusal never appears standing/exploitable. */
+export function classificarArvoreMapa(a: SituacaoArvore, possuiToras = false, manejoEncerrado = false): GrupoMapa {
+  if (possuiToras || a.abatida_em || a.explorada || ['abatida', 'explorada'].includes(normalizarMapa(a.status))) return 'abatidas';
+  if (a.nao_abatida_motivo?.trim()) return 'outras';
+  const categoria = normalizarMapa(a.categoria);
+  if (categoria === 'substituta') return 'substitutas';
+  if (categoria === 'porta semente') return 'porta_semente';
+  if (categoriaExploravel(a.categoria) && !manejoEncerrado && !a.encerrada && normalizarMapa(a.status) !== 'encerrada') return 'exploraveis';
+  return 'outras';
+}
+
+export type ArvoreClassificadaMapa = { arvore: Arvore; grupo: GrupoMapa; plaquetas: number[] };
+type ToraMapa = { empresa_id: string | null; autex: string | null; arvore: number | null; plaqueta: number };
+export function classificarInventarioMapa(arvores: readonly Arvore[], toras: readonly ToraMapa[], empresa: string | null, autex: string, encerrado = false): ArvoreClassificadaMapa[] {
+  if (!empresa) return [];
+  const porArvore = new Map<number, number[]>();
+  for (const t of toras) {
+    if (t.empresa_id !== empresa || t.autex !== autex || t.arvore == null) continue;
+    const plaquetas = porArvore.get(t.arvore) ?? [];
+    plaquetas.push(t.plaqueta); porArvore.set(t.arvore, plaquetas);
+  }
+  return arvores.filter(a => a.empresa_id === empresa && a.autex === autex).map(arvore => {
+    const plaquetas = porArvore.get(arvore.numero) ?? [];
+    return { arvore, grupo: classificarArvoreMapa(arvore, plaquetas.length > 0, encerrado), plaquetas };
+  });
+}
+
+export function filtrarArvoresMapa(itens: readonly ArvoreClassificadaMapa[], filtro: FiltroMapa, busca: string) {
+  const termo = normalizarMapa(busca);
+  const encontradas = itens.filter(({ arvore, plaquetas }) => !termo || (/^\d+$/.test(termo)
+    ? arvore.numero === Number(termo) || plaquetas.includes(Number(termo))
+    : normalizarMapa(arvore.nome_vulgar).includes(termo)));
+  return {
+    visiveis: encontradas.filter(t => filtro === 'geral' || t.grupo === filtro),
+    ocultas: termo ? encontradas.filter(t => filtro !== 'geral' && t.grupo !== filtro) : [],
+  };
+}
+
+export function contarGruposMapa(itens: readonly ArvoreClassificadaMapa[]): Record<FiltroMapa, number> {
+  const contagens = { geral: itens.length, exploraveis: 0, abatidas: 0, substitutas: 0, porta_semente: 0, outras: 0 };
+  for (const t of itens) contagens[t.grupo]++;
+  return contagens;
+}
 
 export const LARGURA_MAPA = 640;
 export const ALTURA_MAPA = 420;

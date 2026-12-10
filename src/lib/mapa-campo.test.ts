@@ -3,7 +3,11 @@ import type { Arvore } from "./data";
 import {
   ALTURA_MAPA, LARGURA_MAPA, acoesProximasMapa,
   centroMapa, janelaMapa, limitarZoom,
+  classificarArvoreMapa, classificarInventarioMapa, filtrarArvoresMapa, contarGruposMapa, GRUPOS_MAPA,
 } from "./mapa-campo";
+import { projetarDados } from './offline/projecao';
+import type { ItemFila } from './offline/fila';
+import type { Tora } from './data';
 
 const empresa = "empresa-madenorte";
 const agora = Date.parse("2026-11-16T14:00:00Z");
@@ -17,6 +21,66 @@ const gps = {
   lat: -8.67868, lng: -63.6456, precisao: 5,
   capturado_em: new Date(agora).toISOString(),
 };
+
+describe('classificação e filtros offline do inventário no mapa', () => {
+  it.each(['A explorar', 'Explorável', 'Comercial', '  EXPLORAVEL  ', 'A   explorar'])('mostra %s em pé somente sem exploração', categoria => {
+    const a = { ...arvore, categoria };
+    expect(classificarArvoreMapa(a)).toBe('exploraveis');
+    expect(classificarArvoreMapa(a, true)).toBe('abatidas');
+    expect(classificarArvoreMapa({ ...a, abatida_em: '2026-12-10' })).toBe('abatidas');
+    expect(classificarArvoreMapa({ ...a, nao_abatida_motivo: 'OCA' })).toBe('outras');
+    expect(classificarArvoreMapa(a, false, true)).toBe('outras');
+    expect(classificarArvoreMapa({ ...a, encerrada: true })).toBe('outras');
+  });
+  it.each([
+    ['Substituta', 'substitutas'], ['Porta semente', 'porta_semente'], ['PORTA-SEMENTE', 'porta_semente'],
+    ['Remanescente', 'outras'], ['Outras', 'outras'], [null, 'outras'], ['desconhecida', 'outras'],
+  ] as const)('classifica a categoria %s sem inventar exploração', (categoria, grupo) => {
+    expect(classificarArvoreMapa({ ...arvore, categoria })).toBe(grupo);
+    expect(classificarArvoreMapa({ ...arvore, categoria }, true)).toBe('abatidas');
+  });
+  it('prioriza evidência de exploração e reconhece status explícitos', () => {
+    expect(classificarArvoreMapa({ ...arvore, status: 'Explorada' })).toBe('abatidas');
+    expect(classificarArvoreMapa({ ...arvore, status: 'Abatida' })).toBe('abatidas');
+    expect(classificarArvoreMapa({ ...arvore, explorada: true })).toBe('abatidas');
+    expect(classificarArvoreMapa({ ...arvore, categoria: 'Substituta', nao_abatida_motivo: 'PRESERVADA' })).toBe('outras');
+    expect(classificarArvoreMapa({ ...arvore, nao_abatida_motivo: 'OCA' }, true)).toBe('abatidas');
+  });
+  it('conta todas as categorias no Geral, inclusive árvores sem coordenadas, e mantém as cinco cores', () => {
+    const categorias = ['A explorar', 'Comercial', 'Substituta', 'Porta semente', 'Remanescente'];
+    const inventario = categorias.map((categoria, i) => ({ ...arvore, id: String(i), numero: i + 1, categoria, latitude: null, longitude: null }));
+    const itens = classificarInventarioMapa(inventario, [{ empresa_id: empresa, autex: arvore.autex, arvore: 2, plaqueta: 900 }], empresa, arvore.autex);
+    expect(contarGruposMapa(itens)).toEqual({ geral: 5, exploraveis: 1, abatidas: 1, substitutas: 1, porta_semente: 1, outras: 1 });
+    const geral = filtrarArvoresMapa(itens, 'geral', '').visiveis;
+    expect(geral.map(t => GRUPOS_MAPA[t.grupo].cor)).toEqual(['#16a34a', '#2563eb', '#eab308', '#dc2626', '#9333ea']);
+    expect(filtrarArvoresMapa(itens, 'abatidas', '900').visiveis[0]?.arvore.numero).toBe(2);
+    expect(filtrarArvoresMapa(itens, 'exploraveis', '900').ocultas).toHaveLength(1);
+    expect(filtrarArvoresMapa(itens, 'geral', '900').visiveis).toHaveLength(1);
+    expect(filtrarArvoresMapa(itens, 'geral', '2').visiveis).toHaveLength(1);
+    expect(filtrarArvoresMapa(itens, 'geral', '999').visiveis).toHaveLength(0);
+  });
+  it('isola empresa e AUTEX mesmo com números repetidos nas toras', () => {
+    const a = { ...arvore, categoria: 'Comercial' };
+    const toras = [
+      { empresa_id: 'outra', autex: a.autex, arvore: a.numero, plaqueta: 1 },
+      { empresa_id: empresa, autex: 'outra', arvore: a.numero, plaqueta: 2 },
+    ];
+    const itens = classificarInventarioMapa([a, { ...a, empresa_id: 'outra' }, { ...a, autex: 'outra' }], toras, empresa, a.autex);
+    expect(itens).toHaveLength(1); expect(itens[0]?.grupo).toBe('exploraveis');
+    expect(filtrarArvoresMapa(itens, 'geral', '1').visiveis).toEqual([]);
+    expect(classificarInventarioMapa([a], [], null, a.autex)).toEqual([]);
+  });
+  it('usa toras e status pendentes sem rede e ignora operações de simulação virtual', () => {
+    const a = { ...arvore, categoria: 'A explorar' };
+    const fila = [{ id: 'offline', criadoEm: 1, op: { tipo: 'tora_insert', dados: { empresa_id: empresa, autex: a.autex, arvore: a.numero, plaqueta: 800 } } }] as ItemFila[];
+    const toras = projetarDados<Tora>('toras', [], fila, empresa);
+    expect(classificarInventarioMapa([a], toras, empresa, a.autex)[0]?.grupo).toBe('abatidas');
+    const status = [{ id: 'abate', criadoEm: 2, op: { tipo: 'arvore_gps', empresa_id: empresa, id: a.id, dados: { abatida_em: '2026-12-10' } } }] as ItemFila[];
+    expect(classificarInventarioMapa(projetarDados('arvores', [a], status, empresa), [], empresa, a.autex)[0]?.grupo).toBe('abatidas');
+    const virtual = [{ id: 'virtual', criadoEm: 3, op: { tipo: 'toras_virtuais', empresa_id: empresa, toras: [], remover: [] } }] as unknown as ItemFila[];
+    expect(classificarInventarioMapa([a], projetarDados<Tora>('toras', [], virtual, empresa), empresa, a.autex)[0]?.grupo).toBe('exploraveis');
+  });
+});
 
 describe("zoom do mapa GPS offline", () => {
   it("limita zoom de 1 a 12 vezes e descarta números inválidos", () => {

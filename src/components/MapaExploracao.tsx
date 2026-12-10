@@ -35,8 +35,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GeoPdfMapa } from "@/components/GeoPdfMapa";
 import { MapaGpsZoom } from "@/components/MapaGpsZoom";
-import { acoesProximasMapa } from "@/lib/mapa-campo";
+import { acoesProximasMapa, classificarInventarioMapa, filtrarArvoresMapa, type FiltroMapa } from "@/lib/mapa-campo";
 import { empresaDaOperacao } from "@/lib/cadastros-empresa";
+import { useFilaOffline } from "@/hooks/useFilaOffline";
+import { projetarDados } from "@/lib/offline/projecao";
+import { FiltrosArvoresMapa } from "@/components/FiltrosArvoresMapa";
 import { arvoresProximas } from "@/lib/geopdf";
 
 function textoErroGps(codigo: number): string {
@@ -45,7 +48,7 @@ function textoErroGps(codigo: number): string {
   return "GPS indisponível. Ative a localização do aparelho e tente novamente";
 }
 
-export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; arvores: Arvore[]; encerrado: boolean }) {
+export function MapaExploracao({ autex, arvores: inventario, encerrado }: { autex: string; arvores: Arvore[]; encerrado: boolean }) {
   const qc = useQueryClient();
   const { empresaId, isSuperAdmin, session, papel } = useAuth();
   const podeAbater = pode(papel, "mapa_abater");
@@ -54,6 +57,17 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const rastros = useQuery({ ...rastrosQuery(autex), enabled: !!autex });
   const toras = useQuery(torasQuery);
+  const pendentes = useFilaOffline();
+  const arvores = useMemo(() => projetarDados('arvores', inventario, pendentes.itens, empresa)
+    .filter(a => a.empresa_id === empresa && a.autex === autex), [inventario, pendentes.itens, empresa, autex]);
+  const torasLocais = useMemo(() => projetarDados('toras', toras.data ?? [], pendentes.itens, empresa), [toras.data, pendentes.itens, empresa]);
+  const [filtroMapa, setFiltroMapa] = useState<FiltroMapa>('geral');
+  const [buscaMapa, setBuscaMapa] = useState('');
+  const classificadas = useMemo(() => classificarInventarioMapa(arvores, torasLocais, empresa, autex, encerrado), [arvores, torasLocais, empresa, autex, encerrado]);
+  const gruposMapa = useMemo(() => new Map(classificadas.map(t => [t.arvore.id, t.grupo])), [classificadas]);
+  const resultadoMapa = useMemo(() => filtrarArvoresMapa(classificadas, filtroMapa, buscaMapa), [classificadas, filtroMapa, buscaMapa]);
+  const arvoresVisiveis = useMemo(() => resultadoMapa.visiveis.map(t => t.arvore), [resultadoMapa]);
+  const barraFiltros = <FiltrosArvoresMapa itens={classificadas} filtro={filtroMapa} busca={buscaMapa} ocultas={resultadoMapa.ocultas.length} onFiltro={setFiltroMapa} onBusca={setBuscaMapa} />;
   const arrastosArvores = useQuery({ ...arrastosArvoresQuery(empresa ?? "", autex), enabled: !!empresa && podeArrastar });
   const [atual, setAtual] = useState<Coordenada | null>(null);
   const [pontosAtivos, setPontosAtivos] = useState<PontoRastro[]>([]);
@@ -152,20 +166,20 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
   }, [telaCheia]);
 
   const localizadas = useMemo(() => arvores.filter((a) => pontoDaArvore(a)), [arvores]);
-  const abatidas = useMemo(() => arvores.filter((a) => a.abatida_em), [arvores]);
+  const abatidas = useMemo(() => arvores.filter((a) => gruposMapa.get(a.id) === "abatidas"), [arvores, gruposMapa]);
   const todosPontos = useMemo(() => mesclarRastros<PontoRastro>(rastros.data ?? [], pontosAtivos), [rastros.data, pontosAtivos]);
   const distanciaAtiva = comprimentoRastro(pontosAtivos);
-  const proximas = useMemo(() => arvoresProximas(arvores, atual, raio), [arvores, atual, raio]);
+  const proximas = useMemo(() => arvoresProximas(arvoresVisiveis, atual, raio), [arvoresVisiveis, atual, raio]);
   const proximasArrasto = useMemo(() => {
     if (!empresa || !atual || (atual.precisao != null && atual.precisao > 100)) return [];
-    return arvores.flatMap((a) => {
+    return arvoresVisiveis.flatMap((a) => {
       if (a.latitude == null || a.longitude == null) return [];
       if ((arrastosArvores.data ?? []).some((item) =>
         item.empresa_id === empresa && item.autex === a.autex && item.arvore === a.numero)) return [];
       const distancia = distanciaMetros(atual, { lat: Number(a.latitude), lng: Number(a.longitude) });
-      return distancia <= raio ? [{ arvore: a, distancia, pendentes: situacaoArrasto(a, empresa, toras.data ?? []).disponiveis.length }] : [];
+      return distancia <= raio ? [{ arvore: a, distancia, pendentes: situacaoArrasto(a, empresa, torasLocais).disponiveis.length }] : [];
     }).sort((a, b) => a.distancia - b.distancia);
-  }, [arvores, atual, empresa, raio, toras.data, arrastosArvores.data]);
+  }, [arvoresVisiveis, atual, empresa, raio, torasLocais, arrastosArvores.data]);
 
   const projecao = useMemo(() => {
     const pontos = [
@@ -177,14 +191,14 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
   }, [localizadas, todosPontos, atual]);
 
   const acoesProximas = useMemo(() =>
-    acoesProximasMapa(arvores, atual, podeAbater && !encerrado, podeArrastar && !encerrado,
+    acoesProximasMapa(arvoresVisiveis, atual, podeAbater && !encerrado, podeArrastar && !encerrado,
       arrastosArvores.data ?? [], empresa),
-    [arvores, atual, podeAbater, podeArrastar, encerrado, arrastosArvores.data, empresa]);
+    [arvoresVisiveis, atual, podeAbater, podeArrastar, encerrado, arrastosArvores.data, empresa]);
 
-  const pontosArvores = useMemo(() => localizadas.flatMap((a) => {
+  const pontosArvores = useMemo(() => arvoresVisiveis.flatMap((a) => {
     const p = projecao.get(a.id);
     return p ? [{ arvore: a, x: p.x, y: p.y }] : [];
-  }), [localizadas, projecao]);
+  }), [arvoresVisiveis, projecao]);
   const posicaoMapa = atual ? projecao.get("posicao-atual") ?? null : null;
 
   const percursos = useMemo(() => {
@@ -290,7 +304,10 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
         <div className="rounded-lg border bg-card p-2"><div className="text-xs text-muted-foreground">Percurso atual</div><div className="font-display text-xl font-bold">{Math.round(distanciaAtiva)} m</div></div>
       </div>
 
-      <GeoPdfMapa podeVincular={podeAbater} autex={autex} arvores={arvores} atual={atual} rastros={todosPontos} encerrado={encerrado} onArvore={abrirArvore} />
+      {barraFiltros}
+      <p role="status" className="text-xs text-muted-foreground">{arvoresVisiveis.length} árvore(s) no filtro · {arvoresVisiveis.filter(a => !pontoDaArvore(a)).length} sem coordenadas. As cores usam os dados salvos neste aparelho.</p>
+      {(toras.isError || pendentes.erro) && <p role="alert" className="text-sm text-destructive">Não foi possível carregar todos os lançamentos. A classificação pode estar incompleta.</p>}
+      <GeoPdfMapa podeVincular={podeAbater} autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual} rastros={todosPontos} encerrado={encerrado} onArvore={abrirArvore} />
 
       {!encerrado && <section className="space-y-2" aria-label="Árvores próximas ao GPS">
         <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Árvores próximas</h2><select aria-label="Distância das árvores próximas" value={raio} onChange={(e) => setRaio(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} m</option>)}</select></div>
@@ -325,7 +342,7 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
             <Expand className="size-4" /> Abrir mapa
           </Button>
         </div>
-        <MapaGpsZoom autex={autex} arvores={pontosArvores} percursos={percursos}
+        <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
           atual={posicaoMapa} aoSelecionar={abrirArvore} />
       </div>
 
@@ -349,12 +366,13 @@ export function MapaExploracao({ autex, arvores, encerrado }: { autex: string; a
                 onClick={() => setMapaExibido("geopdf")}>GeoPDF</Button>
             </div>
           </header>
+          {barraFiltros}
           {mapaExibido === "gps" ? (
-            <MapaGpsZoom autex={autex} arvores={pontosArvores} percursos={percursos}
+            <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
               atual={posicaoMapa} aoSelecionar={abrirArvore} telaCheia />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              <GeoPdfMapa autex={autex} arvores={arvores} atual={atual}
+              <GeoPdfMapa autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual}
                 rastros={todosPontos} encerrado={encerrado}
                 podeVincular={podeAbater} onArvore={abrirArvore} telaCheia />
             </div>

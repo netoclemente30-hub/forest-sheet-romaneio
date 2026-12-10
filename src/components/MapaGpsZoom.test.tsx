@@ -19,6 +19,12 @@ function mostrar(onArvore = vi.fn()) {
 }
 
 describe("mapa GPS interativo", () => {
+  it('usa o grupo calculado pelas toras físicas e mostra legenda recolhível', () => {
+    render(<MapaGpsZoom autex="A" arvores={[{ arvore, x: 10, y: 10 }]} grupos={new Map([[arvore.id, 'abatidas']])} percursos={[]} atual={null} aoSelecionar={vi.fn()} />);
+    const marcador = screen.getByRole('button', { name: /Árvore 394.*Abatidas/ });
+    expect(marcador.querySelector('circle[pointer-events="none"]')).toHaveAttribute('fill', '#2563eb');
+    expect(screen.getByText('Legenda das árvores').closest('details')).not.toHaveAttribute('open');
+  });
   it("permite ampliar, diminuir, recentralizar e voltar ao zoom inicial", () => {
     mostrar();
     const svg = screen.getByRole("img", { name: /Mapa exploratório/ });

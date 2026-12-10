@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { Crosshair, Minus, Plus, RotateCcw } from "lucide-react";
 import type { Arvore } from "@/lib/data";
-import { ALTURA_MAPA, LARGURA_MAPA, centroMapa, janelaMapa, limitarZoom } from "@/lib/mapa-campo";
+import { ALTURA_MAPA, LARGURA_MAPA, centroMapa, janelaMapa, limitarZoom, classificarArvoreMapa, GRUPOS_MAPA, type GrupoMapa } from "@/lib/mapa-campo";
+import { LegendaArvoresMapa } from "./FiltrosArvoresMapa";
 import { Button } from "@/components/ui/button";
 
 type PontoArvore = { arvore: Arvore; x: number; y: number };
@@ -10,9 +11,10 @@ type PontoXY = { x: number; y: number };
 type Ponteiro = PontoXY & { clientX: number; clientY: number };
 
 export function MapaGpsZoom({
-  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false,
+  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false, grupos,
 }: {
   autex: string;
+  grupos?: ReadonlyMap<string, GrupoMapa>;
   arvores: PontoArvore[];
   percursos: string[];
   atual: PontoXY | null;
@@ -117,6 +119,7 @@ export function MapaGpsZoom({
         <Button size="icon" variant="ghost" aria-label="Restaurar visualização do mapa"
           onClick={resetar}><RotateCcw className="size-4" /></Button>
       </div>
+      <LegendaArvoresMapa />
       <svg ref={svg} viewBox={caixa.join(" ")} preserveAspectRatio="xMidYMid meet"
         className="min-h-0 w-full flex-1 select-none touch-none"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -134,7 +137,7 @@ export function MapaGpsZoom({
         {arvores.map(({ arvore, x, y }) =>
           <g key={arvore.id} data-arvore-mapa="true" role="button" tabIndex={0}
             aria-label={"Árvore " + arvore.numero + ", " + arvore.nome_vulgar +
-              (arvore.abatida_em ? ", abatida" : "")}
+              ", " + GRUPOS_MAPA[grupos?.get(arvore.id) ?? classificarArvoreMapa(arvore)].label}
             className="cursor-pointer"
             onClick={() => { if (!arrastou.current) aoSelecionar(arvore); }}
             onKeyDown={(e) => {
@@ -144,9 +147,8 @@ export function MapaGpsZoom({
             }}>
             <circle cx={x} cy={y} r={10 / zoom} fill="transparent" />
             <circle cx={x} cy={y} r={5 / zoom} pointerEvents="none"
-              fill={arvore.abatida_em ? "var(--color-destructive)" :
-                arvore.nao_abatida_motivo ? "var(--color-muted-foreground)" : "var(--color-primary)"}
-              stroke="var(--color-card)" strokeWidth={1.5 / zoom} />
+              fill={GRUPOS_MAPA[grupos?.get(arvore.id) ?? classificarArvoreMapa(arvore)].cor}
+              stroke="#ffffff" strokeWidth={2 / zoom} />
             {zoom >= 2.5 && <text x={x + 8 / zoom} y={y + 4 / zoom}
               fontSize={12 / zoom} fontWeight="700" fill="var(--color-foreground)">
               {arvore.numero}

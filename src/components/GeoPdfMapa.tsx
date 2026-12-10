@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/button";
 import { baixarMapaPdf, mapaPdfQuery } from "@/lib/mapa-pdf";
 import { conversorMapa, renderizarGeoPdf, type MapaRenderizado } from "@/lib/geopdf";
 import type { Coordenada, PontoRastro } from "@/lib/exploracao";
+import { GRUPOS_MAPA, classificarArvoreMapa, type GrupoMapa } from "@/lib/mapa-campo";
+import { LegendaArvoresMapa } from "./FiltrosArvoresMapa";
 import type { Arvore } from "@/lib/data";
 
-export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVincular = false, onArvore, telaCheia = false }: {
+export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVincular = false, onArvore, telaCheia = false, grupos }: {
   autex: string; arvores: Arvore[]; atual: Coordenada | null; rastros: PontoRastro[]; encerrado: boolean; podeVincular?: boolean;
   onArvore: (arvore: Arvore, posicao?: Coordenada) => void;
   telaCheia?: boolean;
+  grupos?: ReadonlyMap<string, GrupoMapa>;
 }) {
   const consulta = useQuery({ ...mapaPdfQuery(autex), enabled: !!autex });
   const arquivo = consulta.data?.[0];
@@ -90,6 +93,8 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
         <Button size="icon" variant="outline" aria-label="Centralizar minha posição" title="Centralizar minha posição" disabled={!noMapa} onClick={centralizar}><Crosshair /></Button>
         <span className="ml-auto text-xs text-muted-foreground">Página {mapa.geo.pagina} · pinça para zoom</span>
       </div>
+      <div className="relative">
+      <LegendaArvoresMapa />
       <div ref={container} onTouchStart={iniciarPinça} onTouchMove={moverPinça}
         onTouchEnd={() => { gestoZoom.current = null; }}
         className={(telaCheia ? "h-[calc(100dvh-330px)] min-h-[190px]" : "h-[440px] sm:h-[560px]") + " overflow-auto border bg-background"}>
@@ -103,12 +108,13 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
         }}>
           <image href={mapa.imagem} width={mapa.largura} height={mapa.altura} />
           {[...percursos].map(([id, pontos]) => <polyline key={id} points={pontos.join(" ")} fill="none" stroke="var(--color-accent)" strokeWidth="3" vectorEffect="non-scaling-stroke" />)}
-          {pontos.map(({ a, x, y }) => <g key={a.id} role="button" tabIndex={0} aria-label={`Árvore ${a.numero} no GeoPDF`} onClick={(e) => { e.stopPropagation(); onArvore(a); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onArvore(a); } }} className="cursor-pointer">
-            <circle cx={x} cy={y} r={mapa.largura / 180 / zoom} fill={a.abatida_em ? "var(--color-destructive)" : a.nao_abatida_motivo ? "var(--color-muted-foreground)" : "var(--color-primary)"} stroke="var(--color-card)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {pontos.map(({ a, x, y }) => <g key={a.id} role="button" tabIndex={0} aria-label={`Árvore ${a.numero} no GeoPDF · ${GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].label}`} onClick={(e) => { e.stopPropagation(); onArvore(a); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onArvore(a); } }} className="cursor-pointer">
+            <circle cx={x} cy={y} r={mapa.largura / 180 / zoom} fill={GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].cor} stroke="#ffffff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             <text x={x + mapa.largura / 160 / zoom} y={y} fontSize={mapa.largura / 80 / zoom} fill="var(--color-foreground)" stroke="var(--color-card)" strokeWidth="2" paintOrder="stroke">{a.numero}</text>
           </g>)}
           {noMapa && posicao && <circle aria-label="Minha posição no GeoPDF" cx={posicao[0]} cy={posicao[1]} r={mapa.largura / 120 / zoom} fill="var(--color-gps)" stroke="var(--color-card)" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
         </svg>
+      </div>
       </div>
       <p role="status" className="text-xs text-muted-foreground">{atual ? noMapa ? "Sua posição está dentro da planta." : "Sua posição está fora desta planta." : "Inicie o GPS para mostrar sua posição."} · Mapa preparado neste aparelho.</p>
       {!encerrado && podeVincular && <div className="space-y-2">
