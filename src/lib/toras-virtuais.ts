@@ -1,4 +1,5 @@
 import { volumeTora } from "./volume";
+import { categoriaExploravel } from './arvores-exploraveis';
 
 /**
  * A projection is deliberately not a Tora.  Keeping this type outside the
@@ -21,6 +22,8 @@ export type ToraVirtual = {
   dPe2: number;
   comprimento: number;
   regraDiametros?: "menores-v1";
+  tipo?: 'virtual';
+  origemEstimativa?: 'dap-v1';
 };
 
 type ArvoreEstimativa = { numero: number; autex: string; nome_vulgar: string; nome_cientifico: string | null; volume: number | string | null; dap: number | string | null; altura: number | string | null };
@@ -28,6 +31,47 @@ type ToraFisica = { arvore: number | null; autex: string | null; secao: string |
 
 const arred = (n: number) => Math.round(n * 10_000) / 10_000;
 const n = (v: unknown) => Number(v) || 0;
+
+type ArvorePendente = {
+  numero: number; autex: string; empresa_id: string | null; categoria: string | null;
+  abatida_em?: string | null; nao_abatida_motivo?: string | null; nao_abatida_em?: string | null;
+  encerrada?: boolean; encerrado?: boolean; explorada?: boolean;
+};
+type IdentidadeFisica = { arvore: number | null; autex: string | null; empresa_id: string | null };
+
+/** Pure, company-scoped inventory selection; callers include offline projections. */
+export function listarArvoresEmPeParaSimular<T extends ArvorePendente>(
+  arvores: readonly T[], torasFisicas: readonly IdentidadeFisica[], torasVirtuais: readonly ToraVirtual[], autex: string, empresa: string | null,
+): T[] {
+  if (!empresa || !autex) return [];
+  const ocupadas = new Set<number>();
+  for (const t of torasFisicas) if (t.empresa_id === empresa && t.autex === autex && t.arvore != null) ocupadas.add(t.arvore);
+  for (const t of torasVirtuais) if (t.empresaId === empresa && t.autex === autex) ocupadas.add(t.arvore);
+  return arvores.filter(a => a.empresa_id === empresa && a.autex === autex && categoriaExploravel(a.categoria)
+    && !a.encerrada && !a.encerrado && !a.abatida_em && !a.explorada && !a.nao_abatida_em && !a.nao_abatida_motivo?.trim()
+    && !ocupadas.has(a.numero)).sort((a, b) => a.numero - b.numero);
+}
+
+/** Estimated first section, never a measurement: Smalian, foot = DAP, top = 90% DAP.
+ * The target determines length, capped by recorded height (no invented height).
+ * Existing continuation estimates keep their previous smaller-diameters rule.
+ */
+export function simularArvoreEmPe(arvore: ArvoreEstimativa & ArvorePendente, percentual: number, empresa: string): ToraVirtual[] {
+  if (!listarArvoresEmPeParaSimular([arvore], [], [], arvore.autex, empresa).length) throw new Error('A árvore não está disponível para simulação em pé nesta empresa.');
+  if (!Number.isFinite(percentual) || percentual < 1 || percentual > 150) throw new Error('Informe um aproveitamento projetado entre 1% e 150%.');
+  const dap = Number(arvore.dap), altura = Number(arvore.altura), volume = Number(arvore.volume);
+  if (![dap, altura, volume].every(v => Number.isFinite(v) && v > 0)) throw new Error(`Árvore ${arvore.numero}: preencha DAP, altura e volume do inventário com valores positivos.`);
+  const medidas = { d_pe1: dap, d_pe2: dap, d_topo1: arred(dap * 0.9), d_topo2: arred(dap * 0.9) };
+  // Unrounded area prevents the rounded 1 m volume from drifting over the target.
+  const area = Math.PI / 8 * ((medidas.d_pe1 / 100) ** 2 + (medidas.d_topo1 / 100) ** 2);
+  const comprimento = Math.floor(Math.min(altura, volume * percentual / 100 / area) * 10000) / 10000;
+  const volumeProjetado = volumeTora({ ...medidas, comprimento });
+  if (![comprimento, volumeProjetado, medidas.d_topo1].every(v => Number.isFinite(v) && v > 0)) throw new Error(`Árvore ${arvore.numero}: as medidas são insuficientes para uma seção virtual válida.`);
+  return [{ id: crypto.randomUUID(), criadaEm: new Date().toISOString(), empresaId: empresa,
+    autex: arvore.autex, arvore: arvore.numero, secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v1',
+    especie: arvore.nome_vulgar, nomeCientifico: arvore.nome_cientifico, percentualProjetado: percentual,
+    volumeProjetado, dTopo1: medidas.d_topo1, dTopo2: medidas.d_topo2, dPe1: dap, dPe2: dap, comprimento }];
+}
 
 export function proximaSecao(secoes: Array<string | null | undefined>): string {
   const codigos = secoes.map((s) => (s ?? "").trim().toUpperCase()).filter((s) => /^[A-Z]+$/.test(s));

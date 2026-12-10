@@ -1,5 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { backupTorasVirtuais, exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao } from "./toras-virtuais";
+import { backupTorasVirtuais, exportarVirtuaisSinaflor, proximaSecao, sugerirToraVirtual, volumeDisponivelParaProjecao, listarArvoresEmPeParaSimular, simularArvoreEmPe } from "./toras-virtuais";
+import { volumeTora } from './volume';
+
+const emPe = { numero: 1, autex: 'A', empresa_id: 'empresa', categoria: 'A explorar', nome_vulgar: 'Ipê', nome_cientifico: null, volume: 2, dap: 50, altura: 20, cap: 157, abatida_em: null, nao_abatida_motivo: null };
+describe('assistente de árvores em pé', () => {
+  it('seleciona as três categorias exploráveis e ordena sem alterar o inventário', () => {
+    const arvores = [{ ...emPe, numero: 3, categoria: 'Comercial' }, { ...emPe, numero: 2, categoria: ' Explorável ' }, emPe, { ...emPe, numero: 4, categoria: 'Substituta' }, { ...emPe, numero: 5, categoria: 'Porta semente' }];
+    expect(listarArvoresEmPeParaSimular(arvores, [], [], 'A', 'empresa').map(a => a.numero)).toEqual([1, 2, 3]);
+    expect(arvores.map(a => a.numero)).toEqual([3, 2, 1, 4, 5]);
+  });
+  it('exclui físicas ou virtuais apenas da mesma empresa e AUTEX', () => {
+    const arvores = [emPe, { ...emPe, numero: 2 }, { ...emPe, numero: 3 }, { ...emPe, numero: 4 }];
+    const fisicas = [{ empresa_id: 'empresa', autex: 'A', arvore: 1 }, { empresa_id: 'outra', autex: 'A', arvore: 3 }, { empresa_id: 'empresa', autex: 'B', arvore: 3 }];
+    const virtuais = [...simularArvoreEmPe(arvores[1]!, 70, 'empresa'), ...simularArvoreEmPe({ ...emPe, numero: 4, autex: 'B' }, 70, 'empresa')];
+    expect(listarArvoresEmPeParaSimular(arvores, fisicas, virtuais, 'A', 'empresa').map(a => a.numero)).toEqual([3, 4]);
+    expect(listarArvoresEmPeParaSimular(arvores, [], [], 'A', 'outra')).toEqual([]);
+    expect(listarArvoresEmPeParaSimular(arvores, [], [], 'B', 'empresa')).toEqual([]);
+    expect(listarArvoresEmPeParaSimular(arvores, [], [], 'A', null)).toEqual([]);
+  });
+  it('exclui abate, exploração, encerramento e não abatidas', () => {
+    const arvores = [{ ...emPe, abatida_em: '2026-12-10' }, { ...emPe, nao_abatida_motivo: 'OCA' }, { ...emPe, nao_abatida_em: '2026-12-10' }, { ...emPe, encerrada: true }, { ...emPe, encerrado: true }, { ...emPe, explorada: true }];
+    expect(listarArvoresEmPeParaSimular(arvores, [], [], 'A', 'empresa')).toEqual([]);
+  });
+  it('gera primeira seção exclusivamente virtual com DAP e cubagem Smalian', () => {
+    const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
+    expect(t).toMatchObject({ secao: 'A', tipo: 'virtual', origemEstimativa: 'dap-v1', dPe1: 50, dPe2: 50, dTopo1: 45, dTopo2: 45, percentualProjetado: 70 });
+    expect(t!.volumeProjetado).toBeCloseTo(1.4, 4);
+    expect(t!.comprimento).toBeLessThanOrEqual(emPe.altura);
+    expect(t!.volumeProjetado).toBe(volumeTora({ d_pe1: t!.dPe1, d_pe2: t!.dPe2, d_topo1: t!.dTopo1, d_topo2: t!.dTopo2, comprimento: t!.comprimento }));
+    expect(t!.id).toMatch(/^[\da-f-]{36}$/);
+    expect(t).not.toHaveProperty('plaqueta');
+    expect(emPe.dap).toBe(50);
+  });
+  it('usa DAP, não CAP, e limita o comprimento sem inventar volume para atingir a meta', () => {
+    const [t] = simularArvoreEmPe({ ...emPe, dap: 20, altura: 2 }, 150, 'empresa');
+    expect(t!.dPe1).toBe(20); expect(t!.comprimento).toBe(2);
+    expect(t!.volumeProjetado).toBeLessThan(emPe.volume * 1.5);
+    const [maior] = simularArvoreEmPe({ ...emPe, dap: 40, altura: 2 }, 150, 'empresa');
+    expect(maior!.volumeProjetado).toBeGreaterThan(t!.volumeProjetado);
+  });
+  it.each(['dap', 'altura', 'volume'] as const)('rejeita %s ausente ou inválido sem usar CAP como substituto', campo => {
+    for (const valor of [null, 0, -1, NaN, Infinity]) expect(() => simularArvoreEmPe({ ...emPe, [campo]: valor }, 70, 'empresa')).toThrow(/DAP, altura e volume/);
+  });
+  it('valida alvo e empresa e mantém a geração anterior independente', () => {
+    for (const percentual of [0, 151, NaN]) expect(() => simularArvoreEmPe(emPe, percentual, 'empresa')).toThrow(/150/);
+    expect(() => simularArvoreEmPe(emPe, 70, 'outra')).toThrow(/empresa/);
+    expect(() => simularArvoreEmPe({ ...emPe, abatida_em: '2026-12-10' }, 70, 'empresa')).toThrow(/disponível/);
+    expect(listarArvoresEmPeParaSimular([emPe], [], simularArvoreEmPe(emPe, 70, 'empresa'), 'A', 'empresa')).toEqual([]);
+  });
+});
 
 describe("toras virtuais", () => {
   it("aceita projeção de 150% e rejeita valores fora do intervalo", () => {
