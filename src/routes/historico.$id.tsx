@@ -93,6 +93,11 @@ async function montarPdf(r: Romaneio, itens: Tora[]) {
   const tabelaCliente = doc as typeof doc & { lastAutoTable?: { finalY: number } };
   autoTable(doc, {
     startY: (tabelaCliente.lastAutoTable?.finalY ?? 70) + 6,
+    head: [['Descrição da Rota']], body: [[r.descricao_rota || '—']],
+    styles: { fontSize: 9, overflow: 'linebreak' }, headStyles: { fillColor: [46, 84, 56] },
+  });
+  autoTable(doc, {
+    startY: (tabelaCliente.lastAutoTable?.finalY ?? 70) + 6,
     head: [["Plaqueta", "Árvore", "Espécie", "Sec.", "df1 (cm)", "df2 (cm)", "df3 (cm)", "df4 (cm)", "Comp. (m)", "m³ físico"]],
     body: itens.map((t) => [
       t.plaqueta, t.arvore, t.especie ?? "", t.secao ?? "",
@@ -175,6 +180,7 @@ function Detalhe() {
         <div className="text-sm opacity-90">Reboque {r.julieta || "–"} · {r.motorista} {r.cpf && `· CPF ${r.cpf}`}</div>
         <div className="mt-2 font-display text-4xl font-bold">{fmtM3(Number(r.total_volume))} m³</div>
         <div className="text-sm opacity-80">{r.qtd_toras} toras · volume físico</div>
+        <div className="mt-3 text-sm"><b>Descrição da Rota</b><p className="whitespace-pre-wrap break-words">{r.descricao_rota || 'Não informada'}</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button className="flex-1 h-12" onClick={() => void gerarPdf(r, itens).catch(e => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><FileDown /> Baixar PDF</Button>

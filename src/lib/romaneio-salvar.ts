@@ -6,6 +6,7 @@ import type { Json } from "@/integrations/supabase/types";
 
 export type CabecalhoRomaneio = {
   placa: string; julieta: string; motorista: string; cpf: string; data: string;
+  descricao_rota?: string;
   cliente?: Record<string, string> | null;
 };
 export type ClienteRomaneio = {

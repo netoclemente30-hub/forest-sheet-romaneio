@@ -2,7 +2,7 @@ import type { ToraVirtual } from './toras-virtuais';
 import type { ArquivoGerado } from './arquivo';
 
 export const AVISO_ROMANEIO_VIRTUAL = 'ROMANEIO SIMULADO — PROJEÇÃO NÃO OFICIAL (NÃO INCORPORA ESTOQUE FÍSICO)';
-export type CabecalhoVirtual = { placa: string; julieta: string; motorista: string; cpf: string; destino: string; data: string };
+export type CabecalhoVirtual = { placa: string; julieta: string; motorista: string; cpf: string; destino: string; data: string; descricao_rota?: string };
 export type ArvoreRomaneioVirtual = { empresa_id: string | null; autex: string; numero: number; picada: string | number | null; nome_cientifico?: string | null };
 export type ItemRomaneioVirtual = ToraVirtual & { tipo: 'virtual'; picada: string | number | null };
 export const formatarVolumeVirtual = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -42,12 +42,12 @@ export async function exportarRomaneioVirtual(r: RomaneioVirtual, formato: 'pdf'
   const detalhes = [`AUTEX: ${r.autex} | Data: ${data}`, `Cavalo: ${r.cab.placa || '—'} | Julieta: ${r.cab.julieta || '—'}`, `Motorista: ${r.cab.motorista || '—'} | CPF: ${r.cab.cpf || '—'}`, `Destino/Cliente: ${r.cab.destino || '—'}`];
   if (formato === 'excel') {
     const XLSX = await import('xlsx');
-    const linhasExcel = [[AVISO_ROMANEIO_VIRTUAL], ...detalhes.map(d => [d]), [], titulo, ...linhas, [], ['Resumo por espécie', 'Quantidade', 'Volume (m³)'], ...r.resumo.map(g => [g.especie, g.quantidade, g.volume]), ['TOTAL VIRTUAL', r.quantidade, r.volume], [AVISO_ROMANEIO_VIRTUAL]];
+    const linhasExcel = [[AVISO_ROMANEIO_VIRTUAL], ...detalhes.map(d => [d]), [`Descrição da Rota: ${r.cab.descricao_rota || '—'}`], [], titulo, ...linhas, [], ['Resumo por espécie', 'Quantidade', 'Volume (m³)'], ...r.resumo.map(g => [g.especie, g.quantidade, g.volume]), ['TOTAL VIRTUAL', r.quantidade, r.volume], [AVISO_ROMANEIO_VIRTUAL]];
     const ws = XLSX.utils.aoa_to_sheet(linhasExcel);
     ws['!cols'] = [12, 12, 10, 24, 32, 14, 14, 14, 14, 14, 18].map(wch => ({ wch }));
-    ws['!merges'] = [0, 1, 2, 3, 4, linhasExcel.length - 1].map(row => ({ s: { r: row, c: 0 }, e: { r: row, c: 10 } }));
-    for (let i = 0; i < linhas.length; i++) ws[XLSX.utils.encode_cell({ r: 7 + i, c: 10 })].z = '0.0000';
-    for (let i = 0; i <= r.resumo.length; i++) ws[XLSX.utils.encode_cell({ r: 9 + linhas.length + i, c: 2 })].z = '0.0000';
+    ws['!merges'] = [0, 1, 2, 3, 4, 5, linhasExcel.length - 1].map(row => ({ s: { r: row, c: 0 }, e: { r: row, c: 10 } }));
+    for (let i = 0; i < linhas.length; i++) ws[XLSX.utils.encode_cell({ r: 8 + i, c: 10 })].z = '0.0000';
+    for (let i = 0; i <= r.resumo.length; i++) ws[XLSX.utils.encode_cell({ r: 10 + linhas.length + i, c: 2 })].z = '0.0000';
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Romaneio simulado');
     return { nome: nome + '.xlsx', blob: new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
   }
@@ -59,6 +59,8 @@ export async function exportarRomaneioVirtual(r: RomaneioVirtual, formato: 'pdf'
     const partes = doc.splitTextToSize(detalhe, 270) as string[];
     doc.text(partes, 12, y); y += partes.length * 5 + 2;
   }
+  autoTable(doc, { startY: y, margin: { top: 24, bottom: 18, left: 12, right: 12 }, head: [['Descrição da Rota']], body: [[r.cab.descricao_rota || '—']], styles: { fontSize: 9, overflow: 'linebreak' }, headStyles: { fillColor: [80, 65, 110] } });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
   autoTable(doc, { startY: y, margin: { top: 24, bottom: 18, left: 12, right: 12 }, head: [titulo], body: linhas.map(l => l.map((v, i) => i === 10 ? formatarVolumeVirtual(Number(v)) : String(v))), styles: { fontSize: 8, cellPadding: 2 }, headStyles: { fillColor: [80, 65, 110] }, columnStyles: { 3: { cellWidth: 35 }, 4: { cellWidth: 42 } } });
   const fim = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   autoTable(doc, { startY: fim + 7, margin: { top: 24, bottom: 18, left: 12, right: 12 }, head: [['Resumo por espécie', 'Quantidade', 'Volume (m³)']], body: [...r.resumo.map(g => [g.especie, g.quantidade, formatarVolumeVirtual(g.volume)]), ['TOTAL VIRTUAL', r.quantidade, formatarVolumeVirtual(r.volume)]], styles: { fontSize: 9 }, headStyles: { fillColor: [80, 65, 110] } });

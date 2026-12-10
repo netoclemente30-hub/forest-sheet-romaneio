@@ -54,7 +54,7 @@ function RomaneioPage() {
   const roms = useQuery(romaneiosQuery);
   const qc = useQueryClient();
   const nav = useNavigate();
-  const cabVazio = () => ({ placa: "", julieta: "", motorista: "", cpf: "", data: new Date().toISOString().slice(0, 10) });
+  const cabVazio = () => ({ placa: "", julieta: "", motorista: "", cpf: "", data: new Date().toISOString().slice(0, 10), descricao_rota: "" });
   const [cab, setCab] = useState(cabVazio);
   const [cliente, setCliente] = useState(clienteRomaneioVazio);
   const [itens, setItens] = useState<Tora[]>([]);
@@ -102,6 +102,7 @@ function RomaneioPage() {
     setCab({
       placa: registroEdicao.placa ?? "", julieta: registroEdicao.julieta ?? "",
       motorista: registroEdicao.motorista ?? "", cpf: registroEdicao.cpf ?? "", data: registroEdicao.data,
+      descricao_rota: registroEdicao.descricao_rota ?? "",
     });
     const salvo = clienteDoRomaneio(registroEdicao.cliente);
     setCliente({ ...clienteRomaneioVazio, ...salvo, ...salvo?.endereco });
@@ -223,6 +224,7 @@ function RomaneioPage() {
         {f("motorista", "Motorista", "text", "lista-motorista")}
         {f("cpf", "CPF")}
         <div className="col-span-2">{f("data", "Data", "date")}</div>
+        <label className="col-span-2 text-sm">Descrição da Rota<textarea aria-label="Descrição da Rota" className="mt-1 min-h-24 w-full rounded-md border bg-background p-3" maxLength={2000} value={cab.descricao_rota} onChange={e => setCab({ ...cab, descricao_rota: e.target.value })} placeholder="Rodovias, ramais, pontos de referência e destino…" /></label>
       </div>
       {empresa && session?.user.id && <ClienteRomaneio key={`${empresa}:${editar ?? "novo"}`} empresa={empresa} usuario={session.user.id} salvos={cad.data?.clientes ?? []} cliente={cliente} alterar={setCliente} />}
       <ResumoCargaConsolidada linhas={consolidado} />

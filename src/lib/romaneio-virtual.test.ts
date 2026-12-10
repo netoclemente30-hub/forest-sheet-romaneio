@@ -3,7 +3,7 @@ import { montarRomaneioVirtual, exportarRomaneioVirtual, AVISO_ROMANEIO_VIRTUAL 
 import type { ToraVirtual } from './toras-virtuais';
 import * as XLSX from 'xlsx';
 
-const cab = { placa: 'ABC1D23', julieta: 'DEF4G56', motorista: 'Motorista exemplo', cpf: '', destino: 'Pátio exemplo', data: '2026-12-10' };
+const cab = { placa: 'ABC1D23', julieta: 'DEF4G56', motorista: 'Motorista exemplo', cpf: '', destino: 'Pátio exemplo', data: '2026-12-10', descricao_rota: 'BR-230, km 15\nRamal do pátio' };
 const tora = (arvore: number, especie = 'Ipê', volumeProjetado = 1.2345): ToraVirtual => ({ id: `virtual-${arvore}`, criadaEm: '2026-12-10T12:00:00Z', empresaId: 'empresa', autex: 'A', arvore, secao: 'A', especie, nomeCientifico: null, percentualProjetado: 70, volumeProjetado, dTopo1: 40, dTopo2: 39, dPe1: 45, dPe2: 44, comprimento: 5 });
 const montar = (toras: ToraVirtual[]) => montarRomaneioVirtual(toras, [], 'empresa', 'A', cab);
 const ler = (blob: Blob) => new Promise<ArrayBuffer>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result as ArrayBuffer); r.onerror = () => reject(r.error); r.readAsArrayBuffer(blob); });
@@ -42,9 +42,10 @@ describe('romaneio virtual', () => {
     const ws = wb.Sheets[wb.SheetNames[0]!]!;
     expect(arquivo.nome).toBe('romaneio_simulado_A_2026-12-10.xlsx');
     expect(ws['A1'].v).toBe(AVISO_ROMANEIO_VIRTUAL);
-    expect(ws['K8']).toMatchObject({ v: 1.2345, t: 'n', z: '0.0000' });
-    expect(ws['A11'].v).toBe('Resumo por espécie');
-    expect(ws['C13']).toMatchObject({ v: 2.469, z: '0.0000' });
+    expect(ws['A6'].v).toBe('Descrição da Rota: ' + cab.descricao_rota);
+    expect(ws['K9']).toMatchObject({ v: 1.2345, t: 'n', z: '0.0000' });
+    expect(ws['A12'].v).toBe('Resumo por espécie');
+    expect(ws['C14']).toMatchObject({ v: 2.469, z: '0.0000' });
   });
   it('gera PDF sem persistir registros oficiais', async () => {
     const arquivo = await exportarRomaneioVirtual(montar([tora(1)]), 'pdf');

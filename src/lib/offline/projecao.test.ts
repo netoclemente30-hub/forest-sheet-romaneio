@@ -4,6 +4,16 @@ import type { ItemFila } from './fila';
 
 const insert: ItemFila = { id: 'a', criadoEm: 1, op: { tipo: 'tora_insert', dados: { empresa_id: 'RJ', plaqueta: 9, volume: 2 } } };
 describe('projeção cache e fila', () => {
+  it('mantém a descrição da rota offline e permite limpar sem apagar por edição legada', () => {
+    const base = [{ id: 'carga', empresa_id: 'RJ', descricao_rota: 'BR-230\nRamal 15' }];
+    const cab = { placa: 'ABC', motorista: 'M', julieta: '', cpf: '', data: '2026-12-10' };
+    const log = { acao: 'Editar', detalhe: '', user_email: null, lat: null, lng: null, criado_em: '2026-12-10T12:00:00Z' };
+    const item: ItemFila = { id: 'edicao', criadoEm: 1, op: { tipo: 'romaneio_editar', id: 'carga', empresa_id: 'RJ', cab, total_volume: 2, qtd_toras: 1, plaquetas: [1], log } };
+    expect(projetarDados('romaneios', base, [item], 'RJ')[0]?.descricao_rota).toBe(base[0]!.descricao_rota);
+    if (item.op.tipo === 'romaneio_editar') item.op.cab.descricao_rota = '';
+    expect(projetarDados('romaneios', base, [item], 'RJ')[0]?.descricao_rota).toBe('');
+    expect(base[0]!.descricao_rota).toBe('BR-230\nRamal 15');
+  });
   it('resposta perdida de carga conserva o ID remoto já confirmado das toras', () => {
     const item:ItemFila = {id:'op',criadoEm:1,envio_iniciado:true,op:{tipo:'romaneio_salvar',empresa_id:'RJ',cab:{placa:'ABC',motorista:'M',julieta:'',cpf:'',data:'2026-11-24'},plaquetas:[9],total_volume:2,qtd_toras:1}};
     expect(projetarDados('toras',[{empresa_id:'RJ',plaqueta:9,romaneio_id:'remoto',carregada:true}],[item],'RJ')[0]?.romaneio_id).toBe('remoto');

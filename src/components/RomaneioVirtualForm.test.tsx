@@ -16,6 +16,8 @@ it('preenche CPF do cadastro e invalida o arquivo após mudar cabeçalho ou sele
   await waitFor(() => expect(document.querySelector('option[value="João"]')).not.toBeNull());
   fireEvent.change(screen.getByLabelText('Motorista'), { target: { value: 'João' } });
   expect(screen.getByLabelText('CPF')).toHaveValue('123');
+  fireEvent.change(screen.getByLabelText('Descrição da Rota'), { target: { value: 'BR-230\nRamal 15' } });
+  expect(screen.getByLabelText('Descrição da Rota')).toHaveValue('BR-230\nRamal 15');
   fireEvent.click(screen.getByRole('button', { name: 'Gerar PDF' }));
   await screen.findByRole('button', { name: 'Salvar ou compartilhar arquivo' });
   fireEvent.change(screen.getByLabelText('Destino/Cliente'), { target: { value: 'Outro pátio' } });
