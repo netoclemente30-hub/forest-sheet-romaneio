@@ -20,14 +20,29 @@ describe('confirmação Sinaflor e exportações sucessivas', () => {
   });
   it('move sugestões concluídas para o filtro próprio sem confirmar Sinaflor', () => {
     const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
-    const concluida = { ...a!, concluidaEm: '2026-12-11T00:00:00Z', concluidaPor: 'usuario' };
+    if (!a) throw new Error('Simulação não gerou seção');
+    const concluida = { ...a, concluidaEm: '2026-12-11T00:00:00Z', concluidaPor: 'usuario' };
     const lancada = { ...concluida, lancadaEm: '2026-12-11T01:00:00Z', lancadaPor: 'usuario' };
     expect(filtrarStatusVirtuais([concluida], 'pendentes')).toEqual([]);
     expect(filtrarStatusVirtuais([concluida], 'concluidas')).toEqual([concluida]);
     expect(filtrarStatusVirtuais([concluida], 'lancadas')).toEqual([]);
     expect(pendentesVirtuaisSinaflor([concluida])).toEqual([concluida]);
-    expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([]);
+    expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([lancada]);
     expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([lancada]);
+  });
+  it('inclui as 17 concluídas mesmo lançadas no Sinaflor, sem alterar datas ou autores', () => {
+    const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
+    if (!a) throw new Error('Simulação não gerou seção');
+    const toras = Array.from({ length: 17 }, (_, i) => ({ ...a, id: `tora-${i}`, arvore: i + 1,
+      concluidaEm: '2026-12-11T01:01:15.656Z', concluidaPor: null,
+      lancadaEm: '2026-12-10T17:25:09.523Z', lancadaPor: 'usuario' }));
+    const originais = structuredClone(toras);
+    const somenteLancada = { ...a, lancadaEm: '2026-12-10T17:25:09.523Z' };
+    expect(filtrarStatusVirtuais([...toras, somenteLancada, a], 'concluidas')).toEqual(toras);
+    expect(filtrarStatusVirtuais(toras, 'concluidas')).toHaveLength(17);
+    expect(filtrarStatusVirtuais(toras, 'lancadas')).toEqual(toras);
+    expect(filtrarStatusVirtuais(toras, 'pendentes')).toEqual([]);
+    expect(toras).toEqual(originais);
   });
   it('não reexporta cópia antiga da mesma identidade já confirmada', () => {
     const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
