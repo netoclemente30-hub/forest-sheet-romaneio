@@ -26,8 +26,8 @@ describe('confirmação Sinaflor e exportações sucessivas', () => {
     expect(filtrarStatusVirtuais([concluida], 'concluidas')).toEqual([concluida]);
     expect(filtrarStatusVirtuais([concluida], 'lancadas')).toEqual([]);
     expect(pendentesVirtuaisSinaflor([concluida])).toEqual([concluida]);
-    expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([]);
-    expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([lancada]);
+    expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([lancada]);
+    expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([]);
   });
   it('não reexporta cópia antiga da mesma identidade já confirmada', () => {
     const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
@@ -169,3 +169,12 @@ describe("toras virtuais", () => {
     expect(() => sugerirToraVirtual(arvore, [{ arvore: 1, autex: "A", secao: "A", volume: 1, d_topo1: null, d_topo2: 40, d_pe1: 45, d_pe2: 45, comprimento: 5 }], [], 60, "empresa")).toThrow(/quatro diâmetros/);
   });
 });
+
+ it('divide 260 seções em grupos exclusivos com 67 concluídas', () => {
+   const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
+   const todas = Array.from({ length: 260 }, (_, i) => ({ ...t!, id: String(i), arvore: i + 1, lancadaEm: '2026-12-11T00:00:00Z', concluidaEm: i < 67 ? '2026-12-11T01:00:00Z' : null }));
+   expect(filtrarStatusVirtuais(todas, 'pendentes')).toHaveLength(0);
+   expect(filtrarStatusVirtuais(todas, 'concluidas')).toHaveLength(67);
+   expect(filtrarStatusVirtuais(todas, 'lancadas')).toHaveLength(193);
+   expect(filtrarStatusVirtuais(todas, 'todas')).toHaveLength(260);
+ });

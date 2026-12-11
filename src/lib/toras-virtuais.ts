@@ -150,8 +150,8 @@ export function backupTorasVirtuais(empresaId: string, autex: string, toras: Tor
 export type StatusVirtual = 'pendentes' | 'concluidas' | 'lancadas' | 'todas';
 export function filtrarStatusVirtuais(toras: readonly ToraVirtual[], status: StatusVirtual): ToraVirtual[] {
   return toras.filter(t => status === 'todas'
-    || (status === 'lancadas' ? !!t.lancadaEm
-      : status === 'concluidas' ? !!t.concluidaEm && !t.lancadaEm
+    || (status === 'lancadas' ? !!t.lancadaEm && !t.concluidaEm
+      : status === 'concluidas' ? !!t.concluidaEm
         : !t.concluidaEm && !t.lancadaEm));
 }
 
