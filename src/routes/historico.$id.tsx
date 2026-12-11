@@ -1,3 +1,4 @@
+import { CopiarDof } from "@/components/CopiarDof";
 import { adicionarLogoPdf } from "@/lib/logo-gestor";
 import { useAuth } from "@/hooks/useAuth";
 import { createFileRoute, useNavigate,Link } from "@tanstack/react-router";
@@ -182,7 +183,7 @@ function Detalhe() {
         <div className="text-sm opacity-80">{r.qtd_toras} toras · volume físico</div>
         <div className="mt-3 text-sm"><b>Descrição da Rota</b><p className="whitespace-pre-wrap break-words">{r.descricao_rota || 'Não informada'}</p></div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <CopiarDof cab={r} itens={itens} /><div className="flex flex-wrap gap-2">
         <Button className="flex-1 h-12" onClick={() => void gerarPdf(r, itens).catch(e => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><FileDown /> Baixar PDF</Button>
         <Button variant="secondary" className="flex-1 h-12" onClick={() => void compartilharPdf(r, itens).catch((e) => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><Share2 /> Enviar PDF</Button>
         {podeEditar && !r.recebido_em && <Button asChild variant="outline" className="h-12"><Link to="/romaneio" search={{ editar: r.id }}><Pencil /> Editar</Link></Button>}

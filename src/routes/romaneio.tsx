@@ -1,3 +1,4 @@
+import { CopiarDof } from "@/components/CopiarDof";
 import { useAuth } from "@/hooks/useAuth";
 import { ClienteRomaneio, clienteRomaneioVazio } from "@/components/ClienteRomaneio";
 import { pode } from "@/lib/funcoes";
@@ -227,7 +228,7 @@ function RomaneioPage() {
         <label className="col-span-2 text-sm">Descrição da Rota<textarea aria-label="Descrição da Rota" className="mt-1 min-h-24 w-full rounded-md border bg-background p-3" maxLength={2000} value={cab.descricao_rota} onChange={e => setCab({ ...cab, descricao_rota: e.target.value })} placeholder="Rodovias, ramais, pontos de referência e destino…" /></label>
       </div>
       {empresa && session?.user.id && <ClienteRomaneio key={`${empresa}:${editar ?? "novo"}`} empresa={empresa} usuario={session.user.id} salvos={cad.data?.clientes ?? []} cliente={cliente} alterar={setCliente} />}
-      <ResumoCargaConsolidada linhas={consolidado} />
+      <CopiarDof cab={cab} itens={itens} /><ResumoCargaConsolidada linhas={consolidado} />
       <details className="bg-card border rounded-xl p-3">
         <summary className="font-semibold cursor-pointer">Cadastros salvos (toque para preencher)</summary>
         <div className="mt-2 space-y-2 text-sm">

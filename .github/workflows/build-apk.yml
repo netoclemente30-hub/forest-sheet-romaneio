@@ -72,7 +72,7 @@ jobs:
           if-no-files-found: error
 
   publicar-ota:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[sem-ota]')
     needs: apk
     runs-on: ubuntu-latest
     permissions:

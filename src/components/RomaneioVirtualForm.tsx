@@ -1,3 +1,4 @@
+import { CopiarDof } from "@/components/CopiarDof";
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -37,6 +38,7 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores }: { empres
     <datalist id="virtual-motoristas">{cad.data?.motoristas.map(m => <option key={m.nome} value={m.nome} />)}</datalist>
     <datalist id="virtual-destinos">{[...new Set([...(cad.data?.clientes.map(c => c.nome) ?? []), ...(patios.data?.map(p => p.nome) ?? [])])].map(n => <option key={n} value={n} />)}</datalist>
     <p className="text-xs text-muted-foreground">Escolha um cadastro disponível neste aparelho ou digite livremente. Estes dados são usados apenas no arquivo simulado.</p>
+    {resumo && <CopiarDof cab={cab} itens={resumo.itens.map(t => ({ autex: t.autex, arvore: t.arvore, picada: t.picada, secao: t.secao, especie: t.especie, nome_cientifico: t.nomeCientifico, volume: t.volumeProjetado }))} />}
     {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
     {resumo && <div className="overflow-auto"><table className="w-full text-sm"><caption className="text-left font-semibold">Resumo por espécie</caption><thead><tr><th className="text-left">Espécie</th><th>Toras</th><th className="text-right">Volume (m³)</th></tr></thead><tbody>{resumo.resumo.map(g => <tr key={g.especie}><td>{g.especie}</td><td className="text-center">{g.quantidade}</td><td className="text-right">{formatarVolumeVirtual(g.volume)}</td></tr>)}</tbody><tfoot><tr className="font-bold"><td>Total virtual</td><td className="text-center">{resumo.quantidade}</td><td className="text-right">{formatarVolumeVirtual(resumo.volume)}</td></tr></tfoot></table></div>}
     <div className="flex gap-2"><Button disabled={!resumo || gerando} onClick={() => void gerar('pdf')}>Gerar PDF</Button><Button variant="outline" disabled={!resumo || gerando} onClick={() => void gerar('excel')}>Gerar Excel</Button></div>
