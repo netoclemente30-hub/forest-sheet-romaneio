@@ -372,6 +372,13 @@
       "when": 1796946323076,
       "tag": "0052_romaneios_descricao_rota",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796949577480,
+      "tag": "0053_concluir_toras_virtuais_romaneio",
+      "breakpoints": true
     }
   ]
 }

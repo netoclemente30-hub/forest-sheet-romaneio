@@ -22,7 +22,11 @@ export async function executarOp(op: Op, operacao?: string): Promise<void> {
     const { error } = await supabase.rpc('sincronizar_toras_virtuais' as never, {
       _company: op.empresa_id, _operacao: operacao ?? op.log.operacao_id,
       _toras: op.toras, _remover: op.remover,
-      _log: op.lancamento ? { ...op.log, confirmacao_sinaflor: { em: op.lancamento.em, reverter: op.lancamento.reverter } } : op.log,
+      _log: op.conclusao
+        ? { ...op.log, conclusao_romaneio: { em: op.conclusao.em } }
+        : op.lancamento
+          ? { ...op.log, confirmacao_sinaflor: { em: op.lancamento.em, reverter: op.lancamento.reverter } }
+          : op.log,
     } as never);
     if (error) throw erroDaTransacao(error);
     const { confirmarCacheVirtuais } = await import('@/lib/toras-virtuais-sync');

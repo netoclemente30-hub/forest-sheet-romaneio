@@ -1,4 +1,5 @@
 # Tarefas
+- [ ] Concluir toras sugeridas ao gerar romaneio simulado, imediatamente no aparelho e na sincronização, separado do Sinaflor.
 - [x] Leitor de carga em tela cheia, câmera HD preferencial, lanterna compatível, contador, bipe mais alto e uma vibração por tora aceita; 18 testes passaram e câmera simulada autenticada confirmou leitura, contador, duplicatas e fechamento em celular/desktop sem gravação remota. Som/vibração físicos e alcance dependem do aparelho; não publicado.
 - [x] Automatizar cubagem física na edição/fila; bloquear etiquetas, romaneios e importação/emissão fiscal divergentes; proteção aplicada no banco sem atualizar histórico em lote. 572 testes passaram, gravação/reabertura autenticada offline conferida sem escrita remota; testes de gatilho em tabelas temporárias passaram. Não publicado.
 - [x] Preparar envio de e-mails de notify.gestorflorestal.com.br: serviço configurado, dependências e prévia protegida instaladas; envio aguarda verificação DNS. Nenhum envio fiscal ativado nesta etapa.

@@ -18,6 +18,17 @@ describe('confirmação Sinaflor e exportações sucessivas', () => {
     expect(filtrarStatusVirtuais([lancada, b!], 'lancadas')).toEqual([lancada]);
     expect(filtrarStatusVirtuais([lancada, b!], 'todas')).toHaveLength(2);
   });
+  it('move sugestões concluídas para o filtro próprio sem confirmar Sinaflor', () => {
+    const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
+    const concluida = { ...a!, concluidaEm: '2026-12-11T00:00:00Z', concluidaPor: 'usuario' };
+    const lancada = { ...concluida, lancadaEm: '2026-12-11T01:00:00Z', lancadaPor: 'usuario' };
+    expect(filtrarStatusVirtuais([concluida], 'pendentes')).toEqual([]);
+    expect(filtrarStatusVirtuais([concluida], 'concluidas')).toEqual([concluida]);
+    expect(filtrarStatusVirtuais([concluida], 'lancadas')).toEqual([]);
+    expect(pendentesVirtuaisSinaflor([concluida])).toEqual([concluida]);
+    expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([]);
+    expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([lancada]);
+  });
   it('não reexporta cópia antiga da mesma identidade já confirmada', () => {
     const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
     expect(pendentesVirtuaisSinaflor([t!, { ...t!, id: 'outro', lancadaEm: '2026-12-10T12:00:00Z' }])).toEqual([]);

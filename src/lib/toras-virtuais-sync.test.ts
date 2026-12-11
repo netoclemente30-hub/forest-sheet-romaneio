@@ -6,7 +6,7 @@ import { sincronizar, executarOp } from './offline/sync';
 import { informarConexao } from './offline/conexao';
 import { migrarFonteVirtual, migrarVirtuaisLocais, projetarVirtuais, validarVirtuais } from './toras-virtuais-sync';
 import { lerCopiaVirtuais } from './toras-virtuais-restaurar';
-import { confirmarLancamentoVirtuais } from './toras-virtuais-sync';
+import { confirmarLancamentoVirtuais, concluirRomaneioVirtuais } from './toras-virtuais-sync';
 import { exportarTorasVirtuais, type ToraVirtual } from './toras-virtuais';
 
 const rpc = vi.hoisted(() => vi.fn(async () => ({ error: null })));
@@ -31,6 +31,23 @@ beforeEach(async () => {
 });
 
 describe('compartilhamento virtual offline', () => {
+  it('conclui o lote do romaneio imediatamente, sem repetir nem confirmar Sinaflor', async () => {
+    const a = tora(), b = tora(2);
+    await idb.put('cache', { dados: [a, b] }, 'usuario:empresa:toras-virtuais-compartilhadas');
+    await expect(concluirRomaneioVirtuais('empresa', [a.id, a.id])).resolves.toBe(1);
+    let itens = await idb.getAll<ItemFila>('fila');
+    expect(itens).toHaveLength(1);
+    expect(projetarVirtuais([a, b], itens, 'empresa')).toEqual([
+      { ...a, concluidaEm: log.criado_em, concluidaPor: 'usuario' }, b,
+    ]);
+    expect(projetarVirtuais([a, b], itens, 'empresa')[0]!.lancadaEm).toBeUndefined();
+    await expect(concluirRomaneioVirtuais('empresa', [a.id])).resolves.toBe(0);
+    expect(await idb.getAll('fila')).toHaveLength(1);
+    await expect(concluirRomaneioVirtuais('outra', [a.id])).rejects.toThrow(/empresa/);
+    itens = await idb.getAll<ItemFila>('fila');
+    expect(projetarVirtuais([a, b], itens, 'outra')).toEqual([]);
+  });
+
   it('confirma e desfaz offline somente o lote exato, sem alterar medidas', async () => {
     const a = tora(), b = tora(2);
     await idb.put('cache', { dados: [a, b] }, 'usuario:empresa:toras-virtuais-compartilhadas');
@@ -57,6 +74,17 @@ describe('compartilhamento virtual offline', () => {
     const recente = { ...t, lancadaEm: '2026-12-11T12:00:00Z' };
     expect(projetarVirtuais([recente], [item(reversao)], 'empresa')).toEqual([recente]);
   });
+  it('envia a conclusão pelo RPC com recibo, snapshots e sem autor arbitrário', async () => {
+    const t = tora();
+    const operacao: Op = { tipo: 'toras_virtuais', empresa_id: 'empresa', toras: [t], remover: [], log,
+      conclusao: { em: log.criado_em, por: 'usuario' } };
+    await executarOp(operacao, 'operacao');
+    expect(rpc).toHaveBeenCalledWith('sincronizar_toras_virtuais', expect.objectContaining({
+      _company: 'empresa', _operacao: 'operacao', _toras: [t], _remover: [],
+      _log: { ...log, conclusao_romaneio: { em: log.criado_em } },
+    }));
+  });
+
   it('envia confirmação pelo RPC existente com metadados e snapshots', async () => {
     const t = tora();
     const operacao: Op = { tipo: 'toras_virtuais', empresa_id: 'empresa', toras: [t], remover: [], log, lancamento: { em: log.criado_em, por: 'usuario', reverter: false } };

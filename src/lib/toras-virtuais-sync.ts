@@ -15,6 +15,7 @@ export function validarVirtuais(toras: ToraVirtual[], empresa: string, autex?: s
   for (const t of toras) {
     if (!t || t.empresaId !== empresa || (autex !== undefined && t.autex !== autex)) throw new Error('A cópia pertence a outra empresa ou AUTEX.');
     if ((t.lancadaEm != null && !Number.isFinite(Date.parse(t.lancadaEm))) || (t.lancadaPor != null && typeof t.lancadaPor !== 'string')) throw new Error('Status de lançamento Sinaflor inválido.');
+    if ((t.concluidaEm != null && !Number.isFinite(Date.parse(t.concluidaEm))) || (t.concluidaPor != null && typeof t.concluidaPor !== 'string')) throw new Error('Status de conclusão do romaneio inválido.');
     if (!t.autex?.trim() || !Number.isInteger(t.arvore) || t.arvore <= 0 || !/^[A-Z0-9_-]{1,12}$/.test(t.secao)
       || ![t.dTopo1, t.dTopo2, t.dPe1, t.dPe2, t.comprimento, t.volumeProjetado].every(v => Number.isFinite(v) && v > 0)
       || !Number.isFinite(t.percentualProjetado) || t.percentualProjetado < 1 || t.percentualProjetado > 150
@@ -31,6 +32,14 @@ export function projetarVirtuais(base: ToraVirtual[], itens: ItemFila[], empresa
   const mapa = new Map(base.filter(t => t.empresaId === empresa).map(t => [chaveVirtual(t), t]));
   for (const { op, estado, erro } of itens) {
     if (estado === 'enviado' || op.tipo !== 'toras_virtuais' || op.empresa_id !== empresa) continue;
+    if (op.conclusao) {
+      for (const t of op.toras) {
+        const atual = mapa.get(chaveVirtual(t));
+        if (!atual || t.empresaId !== empresa || atual.concluidaEm) continue;
+        mapa.set(chaveVirtual(t), { ...atual, concluidaEm: op.conclusao.em, concluidaPor: op.conclusao.por });
+      }
+      continue;
+    }
     if (op.lancamento) {
       for (const t of op.toras) {
         const atual = mapa.get(chaveVirtual(t));
@@ -60,6 +69,24 @@ export async function enfileirarVirtuais(empresa: string, toras: ToraVirtual[], 
   const log = await capturarLog('Simulações virtuais', `${validadas.length} inclusão(ões), ${excluidas.length} exclusão(ões) · sem alteração de estoque`);
   await confirmarContexto(empresa, usuario);
   await f.enfileirar({ tipo: 'toras_virtuais', empresa_id: empresa, toras: validadas, remover: excluidas, log });
+}
+
+/** Marca localmente o lote do romaneio e preserva a intenção para sincronizar depois. */
+export async function concluirRomaneioVirtuais(empresaId: string, ids: readonly string[]): Promise<number> {
+  const usuario = await confirmarContexto(empresaId);
+  const unicos = new Set(ids);
+  if (!unicos.size) throw new Error('Selecione ao menos uma seção virtual.');
+  const base = await lerCache<ToraVirtual>('toras-virtuais-compartilhadas', empresaId) ?? [];
+  const atuais = projetarVirtuais(base, await fila().listar(), empresaId);
+  const toras = atuais.filter(t => unicos.has(t.id));
+  if (toras.length !== unicos.size) throw new Error('Uma seção não está disponível nesta empresa. Atualize a lista antes de concluir.');
+  const selecionadas = toras.filter(t => !t.concluidaEm);
+  if (!selecionadas.length) return 0;
+  const log = await capturarLog('Concluir sugestões com romaneio simulado', `${selecionadas.length} seções virtuais · sem Sinaflor, romaneio oficial ou alteração de estoque`);
+  await confirmarContexto(empresaId, usuario);
+  await fila().enfileirar({ tipo: 'toras_virtuais', empresa_id: empresaId, toras: selecionadas, remover: [],
+    conclusao: { em: log.criado_em, por: usuario }, log });
+  return selecionadas.length;
 }
 
 /** Captures the exact batch and original status before durable offline enqueue. */

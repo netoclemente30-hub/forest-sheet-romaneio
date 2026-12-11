@@ -9,7 +9,7 @@ import { salvarArquivo, type ArquivoGerado } from '@/lib/arquivo';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
-export function RomaneioVirtualForm({ empresa, autex, toras, arvores }: { empresa: string; autex: string; toras: ToraVirtual[]; arvores: ArvoreRomaneioVirtual[] }) {
+export function RomaneioVirtualForm({ empresa, autex, toras, arvores, aoConcluir }: { empresa: string; autex: string; toras: ToraVirtual[]; arvores: ArvoreRomaneioVirtual[]; aoConcluir: (toras: ToraVirtual[]) => Promise<void> }) {
   const [cab, setCab] = useState<CabecalhoVirtual>(() => { const d = new Date(); return { placa: '', julieta: '', motorista: '', cpf: '', destino: '', data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }; });
   const [arquivo, setArquivo] = useState<{ dados: ArquivoGerado; origem: string } | null>(null);
   const [gerando, setGerando] = useState(false);
@@ -19,14 +19,20 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores }: { empres
   let erro = '';
   try { resumo = montarRomaneioVirtual(toras, arvores, empresa, autex, cab); }
   catch (e) { erro = e instanceof Error ? e.message : 'Seleção inválida.'; }
+  const origemDe = (r: NonNullable<typeof resumo>) => JSON.stringify({ ...r, itens: r.itens.map(({ concluidaEm: _em, concluidaPor: _por, ...t }) => t) });
   function alterar(k: keyof CabecalhoVirtual, valor: string) {
     setArquivo(null);
     setCab(c => ({ ...c, [k]: valor, ...(k === 'motorista' ? { cpf: cad.data?.motoristas.find(m => m.nome.toLowerCase() === valor.trim().toLowerCase())?.cpf ?? '' } : {}) }));
   }
   async function gerar(formato: 'pdf' | 'excel') {
     if (!resumo || gerando) return;
+    const documento = resumo;
     setGerando(true); setArquivo(null);
-    try { setArquivo({ dados: await exportarRomaneioVirtual(resumo, formato), origem: JSON.stringify(resumo) }); }
+    try {
+      const dados = await exportarRomaneioVirtual(documento, formato);
+      await aoConcluir(toras);
+      setArquivo({ dados, origem: origemDe(documento) });
+    }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o arquivo.'); }
     finally { setGerando(false); }
   }
@@ -42,6 +48,6 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores }: { empres
     {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
     {resumo && <div className="overflow-auto"><table className="w-full text-sm"><caption className="text-left font-semibold">Resumo por espécie</caption><thead><tr><th className="text-left">Espécie</th><th>Toras</th><th className="text-right">Volume (m³)</th></tr></thead><tbody>{resumo.resumo.map(g => <tr key={g.especie}><td>{g.especie}</td><td className="text-center">{g.quantidade}</td><td className="text-right">{formatarVolumeVirtual(g.volume)}</td></tr>)}</tbody><tfoot><tr className="font-bold"><td>Total virtual</td><td className="text-center">{resumo.quantidade}</td><td className="text-right">{formatarVolumeVirtual(resumo.volume)}</td></tr></tfoot></table></div>}
     <div className="flex gap-2"><Button disabled={!resumo || gerando} onClick={() => void gerar('pdf')}>Gerar PDF</Button><Button variant="outline" disabled={!resumo || gerando} onClick={() => void gerar('excel')}>Gerar Excel</Button></div>
-    {arquivo && arquivo.origem === JSON.stringify(resumo) && <div className="rounded border p-3 space-y-2"><p className="break-all text-xs">{arquivo.dados.nome}</p><Button onClick={() => void salvarArquivo(arquivo.dados).catch(() => toast.error('Não foi possível salvar o arquivo.'))}>Salvar ou compartilhar arquivo</Button></div>}
+    {arquivo && resumo && arquivo.origem === origemDe(resumo) && <div className="rounded border p-3 space-y-2"><p className="break-all text-xs">{arquivo.dados.nome}</p><Button onClick={() => void salvarArquivo(arquivo.dados).catch(() => toast.error('Não foi possível salvar o arquivo.'))}>Salvar ou compartilhar arquivo</Button></div>}
   </div>;
 }

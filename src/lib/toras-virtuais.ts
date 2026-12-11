@@ -26,6 +26,8 @@ export type ToraVirtual = {
   origemEstimativa?: 'dap-v1' | 'dap-v2';
   lancadaEm?: string | null;
   lancadaPor?: string | null;
+  concluidaEm?: string | null;
+  concluidaPor?: string | null;
 };
 
 type ArvoreEstimativa = { numero: number; autex: string; nome_vulgar: string; nome_cientifico: string | null; volume: number | string | null; dap: number | string | null; altura: number | string | null };
@@ -145,9 +147,12 @@ export function backupTorasVirtuais(empresaId: string, autex: string, toras: Tor
   return { blob: new Blob([conteudo], { type: "application/json" }), nome: `backup_toras_virtuais_${nomeAutex}.json` };
 }
 
-export type StatusVirtual = 'pendentes' | 'lancadas' | 'todas';
+export type StatusVirtual = 'pendentes' | 'concluidas' | 'lancadas' | 'todas';
 export function filtrarStatusVirtuais(toras: readonly ToraVirtual[], status: StatusVirtual): ToraVirtual[] {
-  return toras.filter(t => status === 'todas' || (status === 'lancadas' ? !!t.lancadaEm : !t.lancadaEm));
+  return toras.filter(t => status === 'todas'
+    || (status === 'lancadas' ? !!t.lancadaEm
+      : status === 'concluidas' ? !!t.concluidaEm && !t.lancadaEm
+        : !t.concluidaEm && !t.lancadaEm));
 }
 
 export function pendentesVirtuaisSinaflor(toras: readonly ToraVirtual[]): ToraVirtual[] {
