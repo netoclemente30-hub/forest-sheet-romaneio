@@ -55,7 +55,14 @@ function RomaneioPage() {
   const roms = useQuery(romaneiosQuery);
   const qc = useQueryClient();
   const nav = useNavigate();
-  const cabVazio = () => ({ placa: "", julieta: "", motorista: "", cpf: "", data: new Date().toISOString().slice(0, 10), descricao_rota: "" });
+  const cabVazio = () => ({
+    placa: "",
+    julieta: "",
+    motorista: "",
+    cpf: "",
+    data: new Date().toISOString().slice(0, 10),
+    descricao_rota: empresa ? (localStorage.getItem(`rota-descricao:${empresa}`) || "") : "",
+  });
   const [cab, setCab] = useState(cabVazio);
   const [cliente, setCliente] = useState(clienteRomaneioVazio);
   const [itens, setItens] = useState<Tora[]>([]);
@@ -154,6 +161,9 @@ function RomaneioPage() {
     if (busy) return;
     setBusy(true);
     try {
+      if (cab.descricao_rota.trim() && empresa) {
+        try { localStorage.setItem(`rota-descricao:${empresa}`, cab.descricao_rota.trim()); } catch {}
+      }
       exigirCubagem(itens);
       const cabCompleto = { ...cab, cliente: cliente.nome.trim() || cliente.documento.trim() ? cliente : null };
       const dados = {

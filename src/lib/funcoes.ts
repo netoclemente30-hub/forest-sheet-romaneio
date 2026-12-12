@@ -70,25 +70,24 @@ export function papelDoUsuario(
 }
 
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
-  if (papel === "superadmin" || papel === "admin_empresa") return true;
+  if (papel === "superadmin" || papel === "admin_empresa" || papel === "gerente_escritorio") return true;
   if (pathname === "/ajuda") return true;
   if (pathname === "/financeiro") {
-    return papel === "gerente_escritorio";
+    return papel === "gerente_patio";
   }
-  if (pathname === "/") return papel === "gerente_escritorio" || papel === "romaneador";
-  if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");
-  if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar") || papel === "gerente_escritorio";
+  if (pathname === "/") return papel === "romaneador" || papel === "gerente_patio";
+  if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador" || pode(papel, "mapa_ver");
+  if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador";
+  if (pathname === "/explanadas" || pathname.startsWith("/explanadas/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador" || pode(papel, "patios_criar");
+  if (pathname === "/toras" || pathname.startsWith("/toras/")) return papel === "romaneador";
   if (pathname === "/romaneio" || pathname.startsWith("/romaneio/") ||
-      pathname === "/historico" || pathname.startsWith("/historico/")) return pode(papel, "carga_criar") || papel === "gerente_patio" || papel === "gerente_escritorio";
+      pathname === "/historico" || pathname.startsWith("/historico/")) return papel === "romaneador" || papel === "motorista" || pode(papel, "carga_criar");
   if (pathname === "/serraria" || pathname.startsWith("/serraria/") ||
-      pathname === "/saldo") return pode(papel, "serraria_ver");
-  if (pathname === "/entrada") return pode(papel, "serraria_operar") || papel === "gerente_escritorio";
-  if (pathname === "/explanadas") return pode(papel, "patios_criar") || papel === "gerente_escritorio";
-  if (pathname === "/etiquetas") return pode(papel, "toras_lancar") || pode(papel, "serraria_operar") || papel === "gerente_escritorio";
-  if (pathname === "/relatorios") return pode(papel, "relatorios");
+      pathname === "/saldo") return papel === "gerente_patio" || pode(papel, "serraria_ver");
+  if (pathname === "/entrada") return papel === "gerente_patio" || pode(papel, "serraria_operar");
+  if (pathname === "/relatorios") return papel === "gerente_patio" || pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
-  if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "gerente_escritorio" || papel === "romaneador";
-  if (pathname === "/fiscal") return papel === "gerente_escritorio";
+  if (pathname === "/fiscal") return false;
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
   if (pathname === "/importar" || pathname === "/usuarios") return false;
   return false;

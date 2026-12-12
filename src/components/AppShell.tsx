@@ -47,13 +47,12 @@ const navBase = (papel: Papel) => {
   const fiscal = { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList };
   const usuarios = { to: "/usuarios" as const, label: "Usuários", icon: Users };
 
-  if (papel === "superadmin" || papel === "admin_empresa")
+  if (papel === "superadmin" || papel === "admin_empresa" || papel === "gerente_escritorio")
     return [...nav, financeiro, fiscal, registros, usuarios];
-  if (papel === "cortador" || papel === "tratorista") return [mapa];
+  if (papel === "cortador" || papel === "tratorista") return [mapa, { to: "/base" as const, label: "Base", icon: TreePine }, { to: "/explanadas" as const, label: "Explanadas", icon: Warehouse }];
   if (papel === "romaneador") return [toras, patios, carga, mapa, { to: "/base" as const, label: "Base", icon: TreePine }];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
-  if (papel === "gerente_patio") return [serraria, relatorios];
-  if (papel === "gerente_escritorio") return [...nav, financeiro, fiscal, registros];
+  if (papel === "gerente_patio") return [serraria, relatorios, financeiro];
   return [inicio];
 };
 
@@ -132,7 +131,7 @@ function OperationalAppShell() {
   }
   const empresas = useQuery({
     queryKey: chaveEmpresasMenu(session?.user.id),
-    enabled: Boolean(session) && isSuperAdmin,
+    enabled: Boolean(session) && (isSuperAdmin || ehNeto),
     networkMode: "always",
     queryFn: () => comCache("empresas-menu", async () => {
       if (Capacitor.isNativePlatform() || import.meta.env.MODE === "android") {
@@ -158,45 +157,79 @@ function OperationalAppShell() {
   return (
     <div className="min-h-screen pb-24">
       <header className="no-print bg-forest text-forest-foreground px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
-        <div className="flex min-w-0 items-center gap-2"><LogoGestor /><span className="font-display text-xl font-bold uppercase">Gestor Florestal</span></div>
-        <div className="ml-auto flex items-center gap-1 shrink-0">
-          {ehNeto && (
-            <div className="flex items-center gap-1.5 mr-2">
-              <div className="inline-flex rounded-md border border-primary-foreground/30 p-0.5 bg-forest/80 text-xs">
-                <button
-                  type="button"
-                  onClick={() => { setModoSimulacao("real"); setSimulacaoPapel(""); }}
-                  className={`px-2 py-1 rounded transition-colors ${modoSimulacao === "real" ? "bg-primary text-primary-foreground font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
-                >
-                  Real
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setModoSimulacao("simulacao"); if (!simulacaoPapel) setSimulacaoPapel("admin_empresa"); }}
-                  className={`px-2 py-1 rounded transition-colors ${modoSimulacao === "simulacao" ? "bg-amber-500 text-amber-950 font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
-                >
-                  Simulação
-                </button>
-              </div>
-              {modoSimulacao === "simulacao" && (
-                <select
-                  aria-label="Simular função"
-                  className="h-8 rounded-md border-2 border-amber-400 bg-amber-500/20 px-2 text-xs text-forest-foreground font-medium shadow-sm focus:outline-none"
-                  value={simulacaoPapel}
-                  onChange={(e) => setSimulacaoPapel(e.target.value)}
-                >
-                  <option value="admin_empresa" className="bg-forest text-forest-foreground">Admin da empresa</option>
-                  <option value="cortador" className="bg-forest text-forest-foreground">Cortador</option>
-                  <option value="tratorista" className="bg-forest text-forest-foreground">Tratorista</option>
-                  <option value="romaneador" className="bg-forest text-forest-foreground">Romaneador</option>
-                  <option value="motorista" className="bg-forest text-forest-foreground">Motorista</option>
-                  <option value="gerente_patio" className="bg-forest text-forest-foreground">Gerente de pátio</option>
-                  <option value="gerente_escritorio" className="bg-forest text-forest-foreground">Gerente de escritório</option>
-                  <option value="engenheiro" className="bg-forest text-forest-foreground">Engenheiro Florestal</option>
-                </select>
+        <div className="flex min-w-0 items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2"><LogoGestor /><span className="font-display text-xl font-bold uppercase">Gestor Florestal</span></div>
+          {(isSuperAdmin || ehNeto) && (
+            <div className={`flex items-center gap-2 bg-forest/90 px-2 py-1 rounded-md border ${modoSimulacao === "simulacao" ? "border-amber-400 bg-amber-500/10" : "border-primary-foreground/30"}`}>
+              <Building2 className="size-4 shrink-0 opacity-80" />
+              <select
+                aria-label="Empresa que você está visualizando"
+                className="h-8 max-w-44 truncate rounded-md border border-primary-foreground/30 bg-forest px-2 text-xs text-forest-foreground"
+                value={empresaSel}
+                onChange={async (e) => {
+                  const proxima = e.target.value;
+                  await qc.cancelQueries({ predicate: (q) => !manterNaTrocaDeEmpresa(q.queryKey) });
+                  qc.removeQueries({ predicate: (q) => !manterNaTrocaDeEmpresa(q.queryKey) });
+                  try {
+                    localStorage.setItem(`empresa-selecionada:${session.user.id}`, proxima);
+                    const nome = (empresas.data ?? []).find((x) => x.id === proxima)?.nome;
+                    if (nome) localStorage.setItem(`empresa-selecionada-nome:${session.user.id}`, nome);
+                  } catch {}
+                  setEmpresaAtiva(proxima || null);
+                  setEmpresaSel(proxima);
+                  void qc.invalidateQueries();
+                }}
+              >
+                <option value="">Todas as empresas</option>
+                {empresaSel && !(empresas.data ?? []).some((e) => e.id === empresaSel) && (
+                  <option value={empresaSel}>{nomeEmpresaSalva(session.user.id) ?? "Empresa selecionada"}</option>
+                )}
+                {(empresas.data ?? []).map((e) => (
+                  <option key={e.id} value={e.id}>{e.nome}</option>
+                ))}
+              </select>
+
+              {ehNeto && (
+                <div className="flex items-center gap-1.5 ml-2">
+                  <div className="inline-flex rounded-md border border-primary-foreground/30 p-0.5 bg-forest/80 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => { setModoSimulacao("real"); setSimulacaoPapel(""); }}
+                      className={`px-2 py-0.5 rounded transition-colors ${modoSimulacao === "real" ? "bg-primary text-primary-foreground font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
+                    >
+                      Real
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setModoSimulacao("simulacao"); if (!simulacaoPapel) setSimulacaoPapel("admin_empresa"); }}
+                      className={`px-2 py-0.5 rounded transition-colors ${modoSimulacao === "simulacao" ? "bg-amber-500 text-amber-950 font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
+                    >
+                      Simulação
+                    </button>
+                  </div>
+                  {modoSimulacao === "simulacao" && (
+                    <select
+                      aria-label="Simular função"
+                      className="h-7 rounded-md border-2 border-amber-400 bg-amber-500/20 px-2 text-xs text-forest-foreground font-medium shadow-sm focus:outline-none"
+                      value={simulacaoPapel}
+                      onChange={(e) => setSimulacaoPapel(e.target.value)}
+                    >
+                      <option value="admin_empresa" className="bg-forest text-forest-foreground">Admin da empresa</option>
+                      <option value="cortador" className="bg-forest text-forest-foreground">Cortador</option>
+                      <option value="tratorista" className="bg-forest text-forest-foreground">Tratorista</option>
+                      <option value="romaneador" className="bg-forest text-forest-foreground">Romaneador</option>
+                      <option value="motorista" className="bg-forest text-forest-foreground">Motorista</option>
+                      <option value="gerente_patio" className="bg-forest text-forest-foreground">Gerente de pátio</option>
+                      <option value="gerente_escritorio" className="bg-forest text-forest-foreground">Gerente de escritório</option>
+                      <option value="engenheiro" className="bg-forest text-forest-foreground">Engenheiro Florestal</option>
+                    </select>
+                  )}
+                </div>
               )}
             </div>
           )}
+        </div>
+        <div className="ml-auto flex items-center gap-1 shrink-0">
           <EscolherAparencia />
           <Button size="icon" variant="ghost" aria-label="Este aparelho" title="Este aparelho" onClick={abrirAparelho} className="opacity-80">
             <Smartphone className="size-5" />
@@ -224,37 +257,6 @@ function OperationalAppShell() {
           <Link to="/usuarios" className="basis-full rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-foreground">
             🔔 {(empresas.data ?? []).filter((e) => e.status === "pendente").length} novo(s) cadastro(s) aguardando liberação
           </Link>
-        )}
-        {isSuperAdmin && (
-          <div className="flex items-center gap-1 min-w-0 basis-full">
-            <Building2 className="size-4 shrink-0 opacity-80" />
-            <select
-              aria-label="Empresa que você está visualizando"
-              className="h-9 max-w-40 truncate rounded-md border border-primary-foreground/30 bg-forest px-2 text-sm"
-              value={empresaSel}
-              onChange={async (e) => {
-                const proxima = e.target.value;
-                await qc.cancelQueries({ predicate: (q) => !manterNaTrocaDeEmpresa(q.queryKey) });
-                qc.removeQueries({ predicate: (q) => !manterNaTrocaDeEmpresa(q.queryKey) });
-                try {
-                  localStorage.setItem(`empresa-selecionada:${session.user.id}`, proxima);
-                  const nome = (empresas.data ?? []).find((x) => x.id === proxima)?.nome;
-                  if (nome) localStorage.setItem(`empresa-selecionada-nome:${session.user.id}`, nome);
-                } catch { /* selection remains in this tab */ }
-                setEmpresaAtiva(proxima || null);
-                setEmpresaSel(proxima);
-                void qc.invalidateQueries();
-              }}
-            >
-              <option value="">Todas as empresas</option>
-              {empresaSel && !(empresas.data ?? []).some((e) => e.id === empresaSel) && (
-                <option value={empresaSel}>{nomeEmpresaSalva(session.user.id) ?? "Empresa selecionada"}</option>
-              )}
-              {(empresas.data ?? []).map((e) => (
-                <option key={e.id} value={e.id}>{e.nome}</option>
-              ))}
-            </select>
-          </div>
         )}
       </header>
       <Dialog open={installation.helpOpen} onOpenChange={installation.setHelpOpen}>
