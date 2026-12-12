@@ -71,9 +71,10 @@ export function AppShell() {
 function OperationalAppShell() {
   const installation = useInstallApp();
   const { session, loading, isSuperAdmin, papel: papelReal, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
-  const [simulacaoPapel, setSimulacaoPapel] = useState<string>("");
+  const [modoSimulacao, setModoSimulacao] = useState<"real" | "simulacao">("real");
+  const [simulacaoPapel, setSimulacaoPapel] = useState<string>("admin_empresa");
   const ehNeto = session?.user?.email?.toLowerCase() === "netoclemente30@gmail.com";
-  const papel = (ehNeto && simulacaoPapel) ? (simulacaoPapel as Papel) : papelReal;
+  const papel = (ehNeto && modoSimulacao === "simulacao" && simulacaoPapel) ? (simulacaoPapel as Papel) : papelReal;
 
   const qc = useQueryClient();
   const contaAnterior = useRef<string | null>(null);
@@ -160,24 +161,40 @@ function OperationalAppShell() {
         <div className="flex min-w-0 items-center gap-2"><LogoGestor /><span className="font-display text-xl font-bold uppercase">Gestor Florestal</span></div>
         <div className="ml-auto flex items-center gap-1 shrink-0">
           {ehNeto && (
-            <div className="flex items-center gap-1 mr-2">
-              <span className="text-xs font-medium opacity-80 hidden sm:inline">Simular:</span>
-              <select
-                aria-label="Simular função"
-                className="h-8 rounded-md border border-primary-foreground/35 bg-forest px-2 text-xs text-forest-foreground"
-                value={simulacaoPapel}
-                onChange={(e) => setSimulacaoPapel(e.target.value)}
-              >
-                <option value="">Modo Real ({nomePapel(papelReal)})</option>
-                <option value="admin_empresa">Admin da empresa</option>
-                <option value="cortador">Cortador</option>
-                <option value="tratorista">Tratorista</option>
-                <option value="romaneador">Romaneador</option>
-                <option value="motorista">Motorista</option>
-                <option value="gerente_patio">Gerente de pátio</option>
-                <option value="gerente_escritorio">Gerente de escritório</option>
-                <option value="engenheiro">Engenheiro Florestal</option>
-              </select>
+            <div className="flex items-center gap-1.5 mr-2">
+              <div className="inline-flex rounded-md border border-primary-foreground/30 p-0.5 bg-forest/80 text-xs">
+                <button
+                  type="button"
+                  onClick={() => { setModoSimulacao("real"); setSimulacaoPapel(""); }}
+                  className={`px-2 py-1 rounded transition-colors ${modoSimulacao === "real" ? "bg-primary text-primary-foreground font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
+                >
+                  Real
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setModoSimulacao("simulacao"); if (!simulacaoPapel) setSimulacaoPapel("admin_empresa"); }}
+                  className={`px-2 py-1 rounded transition-colors ${modoSimulacao === "simulacao" ? "bg-amber-500 text-amber-950 font-semibold" : "text-forest-foreground opacity-80 hover:opacity-100"}`}
+                >
+                  Simulação
+                </button>
+              </div>
+              {modoSimulacao === "simulacao" && (
+                <select
+                  aria-label="Simular função"
+                  className="h-8 rounded-md border-2 border-amber-400 bg-amber-500/20 px-2 text-xs text-forest-foreground font-medium shadow-sm focus:outline-none"
+                  value={simulacaoPapel}
+                  onChange={(e) => setSimulacaoPapel(e.target.value)}
+                >
+                  <option value="admin_empresa" className="bg-forest text-forest-foreground">Admin da empresa</option>
+                  <option value="cortador" className="bg-forest text-forest-foreground">Cortador</option>
+                  <option value="tratorista" className="bg-forest text-forest-foreground">Tratorista</option>
+                  <option value="romaneador" className="bg-forest text-forest-foreground">Romaneador</option>
+                  <option value="motorista" className="bg-forest text-forest-foreground">Motorista</option>
+                  <option value="gerente_patio" className="bg-forest text-forest-foreground">Gerente de pátio</option>
+                  <option value="gerente_escritorio" className="bg-forest text-forest-foreground">Gerente de escritório</option>
+                  <option value="engenheiro" className="bg-forest text-forest-foreground">Engenheiro Florestal</option>
+                </select>
+              )}
             </div>
           )}
           <EscolherAparencia />
