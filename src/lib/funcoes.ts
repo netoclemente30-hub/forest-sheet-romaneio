@@ -6,10 +6,10 @@
 export const FUNCOES = [
   { valor: "cortador", nome: "Cortador", descricao: "Mapa, localização e abatimento de árvores" },
   { valor: "tratorista", nome: "Tratorista", descricao: "Mapa e arrasto de árvores, mesmo antes do traçamento" },
-  { valor: "romaneador", nome: "Romaneador", descricao: "Lançamento de toras e pátios/explanadas" },
+  { valor: "romaneador", nome: "Romaneador", descricao: "Acesso total ao Manejo Florestal (Toras, Explanadas, Romaneio e Mapa)" },
   { valor: "motorista", nome: "Motorista", descricao: "Carregamento, romaneio de carga e TXT NF-e" },
   { valor: "gerente_patio", nome: "Gerente de pátio", descricao: "Operação completa da serraria" },
-  { valor: "gerente_escritorio", nome: "Gerente de escritório", descricao: "Módulo fiscal completo; consultas, relatórios e registros sem alterar a operação" },
+  { valor: "gerente_escritorio", nome: "Gerente de escritório", descricao: "Módulo fiscal completo, financeiro, consultas, relatórios e registros sem alterar a operação" },
   { valor: "engenheiro", nome: "Engenheiro Florestal", descricao: "PMFS, POA, inventário 100%, mapas offline e exportação IF100" },
 ] as const;
 
@@ -38,7 +38,11 @@ const ACESSOS: Record<Papel, readonly Permissao[]> = {
   ],
   cortador: ["mapa_ver","mapa_abater","mapa_rastrear"],
   tratorista: ["mapa_ver","mapa_arrastar","mapa_rastrear"],
-  romaneador: ["toras_ver","toras_lancar","patios_criar","mapa_ver"],
+  romaneador: [
+    "mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","toras_ver",
+    "toras_lancar","patios_criar","carga_criar","nfe_txt",
+    "serraria_ver","relatorios","registros_ver","base_importar","informacoes_ver"
+  ],
   motorista: ["carga_criar","nfe_txt","toras_ver"],
   gerente_patio: ["serraria_ver","serraria_operar","toras_ver","relatorios"],
   gerente_escritorio: [
@@ -68,7 +72,10 @@ export function papelDoUsuario(
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (papel === "superadmin" || papel === "admin_empresa") return true;
   if (pathname === "/ajuda") return true;
-  if (pathname === "/") return papel === "gerente_escritorio";
+  if (pathname === "/financeiro") {
+    return papel === "gerente_escritorio";
+  }
+  if (pathname === "/") return papel === "gerente_escritorio" || papel === "romaneador";
   if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");
   if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar") || papel === "gerente_escritorio";
   if (pathname === "/romaneio" || pathname.startsWith("/romaneio/") ||
@@ -80,7 +87,7 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/etiquetas") return pode(papel, "toras_lancar") || pode(papel, "serraria_operar") || papel === "gerente_escritorio";
   if (pathname === "/relatorios") return pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
-  if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "gerente_escritorio";
+  if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "gerente_escritorio" || papel === "romaneador";
   if (pathname === "/fiscal") return papel === "gerente_escritorio";
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
   if (pathname === "/importar" || pathname === "/usuarios") return false;

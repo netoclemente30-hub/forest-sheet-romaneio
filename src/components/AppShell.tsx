@@ -1,6 +1,6 @@
 import { LogoGestor } from "@/components/LogoGestor";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
-import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse } from "lucide-react";
+import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse, DollarSign } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "./ui/input";
 import { registrarLogin } from "@/lib/registro";
@@ -43,13 +43,17 @@ const navBase = (papel: Papel) => {
   const serraria = { to: "/serraria" as const, label: "Serraria", icon: Factory };
   const relatorios = { to: "/relatorios" as const, label: "Relatórios", icon: BarChart3 };
   const registros = { to: "/registros" as const, label: "Registros", icon: ClipboardList };
+  const financeiro = { to: "/financeiro" as const, label: "Financeiro", icon: DollarSign };
+  const fiscal = { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList };
+  const usuarios = { to: "/usuarios" as const, label: "Usuários", icon: Users };
+
   if (papel === "superadmin" || papel === "admin_empresa")
-    return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros, { to: "/usuarios" as const, label: "Usuários", icon: Users }];
+    return [...nav, financeiro, fiscal, registros, usuarios];
   if (papel === "cortador" || papel === "tratorista") return [mapa];
-  if (papel === "romaneador") return [toras, patios, mapa];
+  if (papel === "romaneador") return [toras, patios, carga, mapa, { to: "/base" as const, label: "Base", icon: TreePine }];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
   if (papel === "gerente_patio") return [serraria, relatorios];
-  if (papel === "gerente_escritorio") return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros];
+  if (papel === "gerente_escritorio") return [...nav, financeiro, fiscal, registros];
   return [inicio];
 };
 
@@ -66,7 +70,11 @@ export function AppShell() {
 
 function OperationalAppShell() {
   const installation = useInstallApp();
-  const { session, loading, isSuperAdmin, papel, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
+  const { session, loading, isSuperAdmin, papel: papelReal, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
+  const [simulacaoPapel, setSimulacaoPapel] = useState<string>("");
+  const ehNeto = session?.user?.email?.toLowerCase() === "netoclemente30@gmail.com";
+  const papel = (ehNeto && simulacaoPapel) ? (simulacaoPapel as Papel) : papelReal;
+
   const qc = useQueryClient();
   const contaAnterior = useRef<string | null>(null);
   const [contextoPronto, setContextoPronto] = useState<string | null>(null);
@@ -89,6 +97,7 @@ function OperationalAppShell() {
     qc.clear();
     setEmpresaAtiva(null);
     setEmpresaSel("");
+    setSimulacaoPapel("");
   }
   const [empresaSel, setEmpresaSel] = useState("");
   useEffect(() => {
@@ -126,7 +135,6 @@ function OperationalAppShell() {
     networkMode: "always",
     queryFn: () => comCache("empresas-menu", async () => {
       if (Capacitor.isNativePlatform() || import.meta.env.MODE === "android") {
-        // O cliente usa a sessão e as políticas de acesso do banco.
         const { data, error } = await supabase.from("empresas").select("id, nome, status").order("nome");
         if (error) throw error;
         return data ?? [];
@@ -151,6 +159,27 @@ function OperationalAppShell() {
       <header className="no-print bg-forest text-forest-foreground px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
         <div className="flex min-w-0 items-center gap-2"><LogoGestor /><span className="font-display text-xl font-bold uppercase">Gestor Florestal</span></div>
         <div className="ml-auto flex items-center gap-1 shrink-0">
+          {ehNeto && (
+            <div className="flex items-center gap-1 mr-2">
+              <span className="text-xs font-medium opacity-80 hidden sm:inline">Simular:</span>
+              <select
+                aria-label="Simular função"
+                className="h-8 rounded-md border border-primary-foreground/35 bg-forest px-2 text-xs text-forest-foreground"
+                value={simulacaoPapel}
+                onChange={(e) => setSimulacaoPapel(e.target.value)}
+              >
+                <option value="">Modo Real ({nomePapel(papelReal)})</option>
+                <option value="admin_empresa">Admin da empresa</option>
+                <option value="cortador">Cortador</option>
+                <option value="tratorista">Tratorista</option>
+                <option value="romaneador">Romaneador</option>
+                <option value="motorista">Motorista</option>
+                <option value="gerente_patio">Gerente de pátio</option>
+                <option value="gerente_escritorio">Gerente de escritório</option>
+                <option value="engenheiro">Engenheiro Florestal</option>
+              </select>
+            </div>
+          )}
           <EscolherAparencia />
           <Button size="icon" variant="ghost" aria-label="Este aparelho" title="Este aparelho" onClick={abrirAparelho} className="opacity-80">
             <Smartphone className="size-5" />
