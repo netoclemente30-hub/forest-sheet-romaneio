@@ -54,7 +54,7 @@ function CortadorPage() {
         {ativos.map((a) => <option key={a.numero} value={a.numero}>AUTEX {a.numero}{a.descricao ? ` · ${a.descricao}` : ""}</option>)}
       </select>
       {empresa && numeroAtivo && <MapaExploracao key={empresa + ":" + numeroAtivo} autex={numeroAtivo} arvores={lista} encerrado={false} />}
-      {empresa && numeroAtivo && (papel === "admin_empresa" || papel === "superadmin" || papel === "gerente_escritorio") && <SinaflorCsvExportacao arvores={lista} toras={[]} autexFixa={numeroAtivo} apenasAbatidas />}
+      {empresa && numeroAtivo && (papel === "admin_empresa" || papel === "superadmin" || papel === "romaneador" || papel === "gerente_escritorio") && <SinaflorCsvExportacao arvores={lista} toras={[]} autexFixa={numeroAtivo} apenasAbatidas />}
       {naoAbatidas.length > 0 && <section className="rounded-xl border bg-card">
         <h2 className="border-b p-3 font-semibold">Não abatidas ({naoAbatidas.length})</h2>
         <div className="divide-y">{naoAbatidas.map((a) => <div key={a.id} className="flex justify-between gap-2 p-3 text-sm"><span>Árvore {a.numero} · {a.nome_vulgar}</span><span className="font-semibold text-destructive">{textoMotivo(a.nao_abatida_motivo)}</span></div>)}</div>

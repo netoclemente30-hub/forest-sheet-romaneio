@@ -50,7 +50,7 @@ function ManejoPage() {
   const toras = useQuery(torasQuery);
   const autex = useQuery(autexQuery);
   const { isAdmin: adminEmpresa, isSuperAdmin, papel, empresaId } = useAuth();
-  const isAdmin = adminEmpresa || isSuperAdmin;
+  const isAdmin = adminEmpresa || isSuperAdmin || papel === "romaneador";
   const qc = useQueryClient();
   const [mostrarTodas, setMostrarTodas] = useState(false);
   const [apenasAExplorar, setApenasAExplorar] = useState(false);

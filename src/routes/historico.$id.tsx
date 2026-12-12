@@ -142,7 +142,7 @@ async function compartilharPdf(r: Romaneio, itens: Tora[]) {
 
 function Detalhe() {
   const { papel, empresaId } = useAuth();
-  const podeExcluir = papel === "superadmin" || papel === "admin_empresa";
+  const podeExcluir = pode(papel, "manejo_administrar");
   const podeEditar = pode(papel, "carga_criar");
   const { id } = Route.useParams();
   const qc = useQueryClient();

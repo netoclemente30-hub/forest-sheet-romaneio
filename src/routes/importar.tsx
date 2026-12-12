@@ -35,8 +35,8 @@ const n = numeroInventario;
 
 function Importar() {
   const qc = useQueryClient();
-  const { isAdmin, isSuperAdmin, loading, permissoesCarregando } = useAuth();
-  const podeImportar = isAdmin || isSuperAdmin;
+  const { isAdmin, isSuperAdmin, papel, loading, permissoesCarregando } = useAuth();
+  const podeImportar = isAdmin || isSuperAdmin || papel === "romaneador";
   const nav = useNavigate();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(true);

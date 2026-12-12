@@ -21,24 +21,24 @@ export type Permissao =
   | "carga_criar" | "nfe_txt"
   | "serraria_ver" | "serraria_operar"
   | "relatorios" | "registros_ver" | "registros_reverter"
-  | "usuarios_gerenciar" | "base_importar" | "informacoes_ver" | "engenheiro_acessar";
+  | "manejo_administrar" | "usuarios_gerenciar" | "base_importar" | "informacoes_ver" | "engenheiro_acessar";
 
 const ACESSOS: Record<Papel, readonly Permissao[]> = {
   superadmin: [
     "mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","toras_ver",
     "toras_lancar","patios_criar","carga_criar","nfe_txt",
     "serraria_ver","serraria_operar","relatorios","registros_ver",
-    "registros_reverter","usuarios_gerenciar","base_importar","informacoes_ver","engenheiro_acessar",
+    "registros_reverter","manejo_administrar","usuarios_gerenciar","base_importar","informacoes_ver","engenheiro_acessar",
   ],
   admin_empresa: [
     "mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","toras_ver",
     "toras_lancar","patios_criar","carga_criar","nfe_txt",
     "serraria_ver","serraria_operar","relatorios","registros_ver",
-    "registros_reverter","usuarios_gerenciar","base_importar","informacoes_ver","engenheiro_acessar",
+    "registros_reverter","manejo_administrar","usuarios_gerenciar","base_importar","informacoes_ver","engenheiro_acessar",
   ],
   cortador: ["mapa_ver","mapa_abater","mapa_rastrear"],
   tratorista: ["mapa_ver","mapa_arrastar","mapa_rastrear"],
-  romaneador: ["toras_ver","toras_lancar","patios_criar","mapa_ver"],
+  romaneador: ["manejo_administrar","toras_ver","toras_lancar","patios_criar","mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","carga_criar","nfe_txt","base_importar","relatorios"],
   motorista: ["carga_criar","nfe_txt","toras_ver"],
   gerente_patio: ["serraria_ver","serraria_operar","toras_ver","relatorios"],
   gerente_escritorio: [
@@ -80,10 +80,11 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/etiquetas") return pode(papel, "toras_lancar") || pode(papel, "serraria_operar") || papel === "gerente_escritorio";
   if (pathname === "/relatorios") return pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
-  if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "gerente_escritorio";
+  if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar") || papel === "gerente_escritorio";
   if (pathname === "/fiscal") return papel === "gerente_escritorio";
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
-  if (pathname === "/importar" || pathname === "/usuarios") return false;
+  if (pathname === "/importar") return pode(papel, "base_importar");
+  if (pathname === "/usuarios") return false;
   return false;
 }
 

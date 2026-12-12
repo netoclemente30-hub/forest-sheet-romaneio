@@ -44,8 +44,8 @@ function BasePage() {
   const arvores = useQuery(arvoresQuery);
   const toras = useQuery(torasQuery);
   const autex = useQuery(autexQuery);
-  const { isAdmin: adminEmpresa, isSuperAdmin, empresaId } = useAuth();
-  const isAdmin = adminEmpresa || isSuperAdmin;
+  const { isAdmin: adminEmpresa, isSuperAdmin, empresaId, papel } = useAuth();
+  const isAdmin = adminEmpresa || isSuperAdmin || papel === "romaneador";
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [pdfBase, setPdfBase] = useState<ArquivoGerado | null>(null);

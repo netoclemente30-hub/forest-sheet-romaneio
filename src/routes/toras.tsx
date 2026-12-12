@@ -79,7 +79,7 @@ export function TorasList({ nova }: { nova?: boolean }) {
   }, [estoque, q, filtro, dia, autex, ordem, impressao]);
 
   const tora = estoque.find((t) => t.plaqueta === qr);
-  const administrador = papel === "admin_empresa" || papel === "superadmin";
+  const administrador = pode(papel, "manejo_administrar");
   const podeLancar = pode(papel, "toras_lancar");
   const podeRelatorios = pode(papel, "relatorios");
   const qc = useQueryClient();

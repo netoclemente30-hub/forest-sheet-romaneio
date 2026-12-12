@@ -27,8 +27,8 @@ describe("funções individuais por empresa", () => {
       ["mapa_ver","mapa_arrastar","mapa_rastrear"],
       ["mapa_abater","toras_lancar","patios_criar","carga_criar","serraria_operar","usuarios_gerenciar"]],
     ["romaneador",
-      ["mapa_ver","toras_lancar","patios_criar"],
-      ["mapa_abater","mapa_arrastar","carga_criar","serraria_operar","usuarios_gerenciar"]],
+      ["mapa_ver","toras_lancar","patios_criar","manejo_administrar","mapa_abater","mapa_arrastar","carga_criar","base_importar"],
+      ["serraria_operar","usuarios_gerenciar","registros_reverter"]],
     ["motorista",
       ["carga_criar","nfe_txt","toras_ver"],
       ["mapa_abater","mapa_arrastar","toras_lancar","patios_criar","serraria_operar","registros_reverter"]],
@@ -63,7 +63,7 @@ describe("funções individuais por empresa", () => {
     expect(rotaPermitida("tratorista", "/romaneio")).toBe(false);
     expect(rotaPermitida("tratorista", "/cortador")).toBe(true);
     expect(rotaPermitida("romaneador", "/explanadas")).toBe(true);
-    expect(rotaPermitida("romaneador", "/romaneio")).toBe(false);
+    expect(rotaPermitida("romaneador", "/romaneio")).toBe(true);
     expect(rotaPermitida("motorista", "/romaneio")).toBe(true);
     expect(rotaPermitida("motorista", "/historico/abc")).toBe(true);
     expect(rotaPermitida("motorista", "/registros")).toBe(false);
@@ -90,4 +90,10 @@ describe("funções individuais por empresa", () => {
     expect(rotaInicial("gerente_patio")).toBe("/serraria");
     expect(rotaInicial("gerente_escritorio")).toBe("/");
   });
+});
+
+it('romaneador administra Manejo sem acesso administrativo ou financeiro', () => {
+ for (const rota of ['/base', '/base/A', '/importar', '/toras', '/romaneio', '/historico/1', '/cortador', '/explanadas']) expect(rotaPermitida('romaneador', rota)).toBe(true);
+ for (const rota of ['/usuarios', '/fiscal', '/serraria', '/saldo']) expect(rotaPermitida('romaneador', rota)).toBe(false);
+ expect(pode('romaneador', 'usuarios_gerenciar')).toBe(false);
 });
