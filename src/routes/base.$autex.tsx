@@ -1,3 +1,4 @@
+import { RotaAutex } from "@/components/RotaAutex";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -215,6 +216,7 @@ function ManejoPage() {
         {isAdmin && manejo && <Button variant={encerrado ? "outline" : "secondary"} size="sm" disabled={busy} onClick={alternarEncerrado}>{encerrado ? <RotateCcw /> : <Archive />}{encerrado ? "Reabrir" : "Encerrar manejo"}</Button>}
       </header>
 
+      {manejo && <RotaAutex key={manejo.empresa_id + manejo.numero} autex={manejo} podeEditar={pode(papel, "base_importar")} />}
       {manejo && <LimitesAutex key={manejo.empresa_id + manejo.numero} autex={manejo} podeEditar={pode(papel, "base_importar")} />}
       <Tabs value={aba} onValueChange={(v) => setAba(v as typeof aba)}>
         <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="ficha">Árvores e seções</TabsTrigger><TabsTrigger value="sugeridas">Toras sugeridas ({virtuais.length})</TabsTrigger></TabsList>
@@ -261,7 +263,7 @@ function ManejoPage() {
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">As toras virtuais permanecem separadas do estoque físico, saldo ambiental e créditos florestais. Gerar um CSV não envia dados ao SINAFLOR.</p>
       </TabsContent>
       </Tabs>
-      <Dialog open={!!cargaVirtual && cargaVirtual.empresa === empresa && cargaVirtual.autex === numero} onOpenChange={aberto => { if (!aberto) setCargaVirtual(null); }}><DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Gerar Romaneio Simulado</DialogTitle><DialogDescription>Montagem de carga virtual para planejamento, sem registro de romaneio oficial.</DialogDescription></DialogHeader>{cargaVirtual && empresa === cargaVirtual.empresa && numero === cargaVirtual.autex && <RomaneioVirtualForm key={empresa + numero} empresa={empresa} autex={numero} toras={virtuais.filter(t => cargaVirtual.ids.includes(chaveVirtual(t)))} arvores={arvoresLocais} aoConcluir={concluirSugestoesRomaneio} />}</DialogContent></Dialog>
+      <Dialog open={!!cargaVirtual && cargaVirtual.empresa === empresa && cargaVirtual.autex === numero} onOpenChange={aberto => { if (!aberto) setCargaVirtual(null); }}><DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Gerar Romaneio Simulado</DialogTitle><DialogDescription>Montagem de carga virtual para planejamento, sem registro de romaneio oficial.</DialogDescription></DialogHeader>{cargaVirtual && empresa === cargaVirtual.empresa && numero === cargaVirtual.autex && <RomaneioVirtualForm key={empresa + numero} empresa={empresa} autex={numero} toras={virtuais.filter(t => cargaVirtual.ids.includes(chaveVirtual(t)))} arvores={arvoresLocais} rotaPadrao={manejo?.rota_padrao ?? ""} aoConcluir={concluirSugestoesRomaneio} />}</DialogContent></Dialog>
       <Dialog open={!!csv} onOpenChange={aberto => { if (!aberto && !salvandoVirtual) setCsv(null); }}><DialogContent><DialogHeader><DialogTitle>CSV Sinaflor pronto</DialogTitle><DialogDescription>Deseja confirmar o lançamento destas {csv?.toras.length} seções no Sinaflor agora? Se confirmar, elas não entrarão nas próximas exportações de CSV.</DialogDescription></DialogHeader><p className="text-xs text-muted-foreground">A confirmação é manual e compartilhada com a empresa. O arquivo contém somente o lote selecionado ao gerar o CSV.</p><Button disabled={salvandoVirtual || !podeConfirmar} onClick={() => void concluirCsv(true)}>Sim, confirmar lançamento</Button><Button variant="outline" disabled={salvandoVirtual} onClick={() => void concluirCsv(false)}>Agora não (apenas baixar)</Button></DialogContent></Dialog>
       <Dialog open={!!arquivo} onOpenChange={(aberto) => { if (!aberto) setArquivo(null); }}><DialogContent><DialogHeader><DialogTitle>Arquivo pronto</DialogTitle><DialogDescription>{arquivo?.nome}</DialogDescription></DialogHeader>{arquivo && <Button onClick={() => void salvarArquivo(arquivo).catch(() => toast.error("Não foi possível salvar o arquivo. Confira as permissões de download e tente novamente."))}>Salvar ou compartilhar arquivo</Button>}</DialogContent></Dialog>
     </div>

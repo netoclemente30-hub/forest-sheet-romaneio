@@ -22,7 +22,7 @@ export const autexQuery = {
       if (emp) q = q.eq("empresa_id", emp);
       const { data, error } = await q;
       if (error) throw error;
-      return data;
+      return data as (Database["public"]["Tables"]["autex"]["Row"] & { rota_padrao?: string })[];
     }),
 };
 

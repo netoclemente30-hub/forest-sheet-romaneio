@@ -134,8 +134,9 @@ async function executarOpSemLog(op: Op, operacao?: string): Promise<void> {
         }
         return;
       }
-      const { error } = await supabase.from(op.tabela as 'arvores').update(op.dados as never).filter(op.chave, 'eq', op.alvo).eq('empresa_id', op.empresa_id).select('*');
+      const { data, error } = await supabase.from(op.tabela as 'arvores').update(op.dados as never).filter(op.chave, 'eq', op.alvo).eq('empresa_id', op.empresa_id).select('*');
       if (error) throw new Error(error.message);
+      if (op.tabela === 'autex' && 'rota_padrao' in op.dados && !data?.length) throw new Error('A rota não foi salva. Confira a AUTEX e a permissão de edição nesta empresa.');
       return;
     }
     case 'cadastro_upsert': {

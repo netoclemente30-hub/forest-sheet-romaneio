@@ -1,3 +1,4 @@
+import { rotaDaCarga } from "@/lib/rota-autex";
 import { CopiarDof } from "@/components/CopiarDof";
 import { useAuth } from "@/hooks/useAuth";
 import { ClienteRomaneio, clienteRomaneioVazio } from "@/components/ClienteRomaneio";
@@ -6,7 +7,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { romaneiosQuery, torasQuery, type Tora } from "@/lib/data";
+import { romaneiosQuery, torasQuery, autexQuery, type Tora } from "@/lib/data";
 import { fmtM3, exigirCubagem } from "@/lib/volume";
 import { resumoPorEspecie } from "@/lib/romaneio";
 import { getEmpresaAtiva } from "@/lib/empresa";
@@ -53,6 +54,8 @@ function RomaneioPage() {
   const { editar } = Route.useSearch();
   const toras = useQuery(torasQuery);
   const roms = useQuery(romaneiosQuery);
+  const manejos = useQuery(autexQuery);
+  const rotaManual = useRef(false);
   const qc = useQueryClient();
   const nav = useNavigate();
   const cabVazio = () => ({ placa: "", julieta: "", motorista: "", cpf: "", data: new Date().toISOString().slice(0, 10), descricao_rota: "" });
@@ -85,6 +88,10 @@ function RomaneioPage() {
   const estoque = useMemo(() => estoqueComFila(toras.data ?? [], pendentes.itens, empresa), [toras.data, pendentes.itens, empresa]);
   const mapa = useMemo(() => new Map(estoque.filter((t) => empresa && t.empresa_id === empresa).map((t) => [t.plaqueta, t])), [estoque, empresa]);
   const registros = useMemo(() => projetarDados("romaneios", roms.data ?? [], pendentes.itens, empresa), [roms.data, pendentes.itens, empresa]);
+  const rotaPadrao = rotaDaCarga(projetarDados('autex', manejos.data ?? [], pendentes.itens, empresa), empresa, itens);
+  useEffect(() => {
+    if (!editar && !rotaManual.current) setCab(c => ({ ...c, descricao_rota: rotaPadrao }));
+  }, [editar, rotaPadrao, empresa]);
   const registroEdicao = editar ? registros.find((r) => r.id === editar && r.empresa_id === empresa) : undefined;
   const carregandoEdicao = !!editar && (roms.isLoading || toras.isLoading || pendentes.carregando);
   const chaveEdicao = `${empresa ?? ""}:${editar ?? ""}`;
@@ -95,6 +102,7 @@ function RomaneioPage() {
     setScan(false);
     setPlq("");
     if (!editar || !registroEdicao) {
+      rotaManual.current = false;
       setCab(cabVazio());
       setCliente(clienteRomaneioVazio);
       atualizarItens([]);
@@ -225,7 +233,7 @@ function RomaneioPage() {
         {f("motorista", "Motorista", "text", "lista-motorista")}
         {f("cpf", "CPF")}
         <div className="col-span-2">{f("data", "Data", "date")}</div>
-        <label className="col-span-2 text-sm">Descrição da Rota<textarea aria-label="Descrição da Rota" className="mt-1 min-h-24 w-full rounded-md border bg-background p-3" maxLength={2000} value={cab.descricao_rota} onChange={e => setCab({ ...cab, descricao_rota: e.target.value })} placeholder="Rodovias, ramais, pontos de referência e destino…" /></label>
+        <label className="col-span-2 text-sm">Descrição da Rota<textarea aria-label="Descrição da Rota" className="mt-1 min-h-24 w-full rounded-md border bg-background p-3" maxLength={2000} value={cab.descricao_rota} onChange={e => { rotaManual.current = true; setCab({ ...cab, descricao_rota: e.target.value }); }} placeholder="Rodovias, ramais, pontos de referência e destino…" /></label>
       </div>
       {empresa && session?.user.id && <ClienteRomaneio key={`${empresa}:${editar ?? "novo"}`} empresa={empresa} usuario={session.user.id} salvos={cad.data?.clientes ?? []} cliente={cliente} alterar={setCliente} />}
       <CopiarDof cab={cab} itens={itens} /><ResumoCargaConsolidada linhas={consolidado} />
