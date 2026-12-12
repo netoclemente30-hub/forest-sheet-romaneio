@@ -28,7 +28,7 @@ describe('confirmação Sinaflor e exportações sucessivas', () => {
     expect(filtrarStatusVirtuais([concluida], 'lancadas')).toEqual([]);
     expect(pendentesVirtuaisSinaflor([concluida])).toEqual([concluida]);
     expect(filtrarStatusVirtuais([lancada], 'concluidas')).toEqual([lancada]);
-    expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([lancada]);
+    expect(filtrarStatusVirtuais([lancada], 'lancadas')).toEqual([]);
   });
   it('inclui as 17 concluídas mesmo lançadas no Sinaflor, sem alterar datas ou autores', () => {
     const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
@@ -40,9 +40,20 @@ describe('confirmação Sinaflor e exportações sucessivas', () => {
     const somenteLancada = { ...a, lancadaEm: '2026-12-10T17:25:09.523Z' };
     expect(filtrarStatusVirtuais([...toras, somenteLancada, a], 'concluidas')).toEqual(toras);
     expect(filtrarStatusVirtuais(toras, 'concluidas')).toHaveLength(17);
-    expect(filtrarStatusVirtuais(toras, 'lancadas')).toEqual(toras);
+    expect(filtrarStatusVirtuais(toras, 'lancadas')).toEqual([]);
     expect(filtrarStatusVirtuais(toras, 'pendentes')).toEqual([]);
     expect(toras).toEqual(originais);
+  });
+  it('separa 260 lançadas com 67 concluídas em 193 lançadas, 67 concluídas e 0 pendentes', () => {
+    const [a] = simularArvoreEmPe(emPe, 70, 'empresa');
+    if (!a) throw new Error('Simulação não gerou seção');
+    const toras = Array.from({ length: 260 }, (_, i) => ({ ...a, id: `tora-${i}`, arvore: i + 1,
+      lancadaEm: '2026-12-10T17:25:09.523Z', lancadaPor: 'usuario',
+      ...(i < 67 ? { concluidaEm: '2026-12-11T01:01:15.656Z', concluidaPor: 'usuario' } : {}) }));
+    expect(filtrarStatusVirtuais(toras, 'lancadas')).toHaveLength(193);
+    expect(filtrarStatusVirtuais(toras, 'concluidas')).toHaveLength(67);
+    expect(filtrarStatusVirtuais(toras, 'pendentes')).toHaveLength(0);
+    expect(filtrarStatusVirtuais(toras, 'todas')).toHaveLength(260);
   });
   it('não reexporta cópia antiga da mesma identidade já confirmada', () => {
     const [t] = simularArvoreEmPe(emPe, 70, 'empresa');
