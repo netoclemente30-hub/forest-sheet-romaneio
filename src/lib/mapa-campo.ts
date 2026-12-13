@@ -46,11 +46,36 @@ export function classificarInventarioMapa(arvores: readonly Arvore[], toras: rea
   });
 }
 
+/** Lê números isolados e intervalos inclusivos digitados no filtro do mapa. */
+export function numerosDoFiltroArvores(texto: string): number[] {
+  const partes = texto.trim().split(/[;,\s]+/).filter(Boolean);
+  if (!partes.length) return [];
+  const numeros = new Set<number>();
+  for (const parte of partes) {
+    const intervalo = /^(\d+)-(\d+)$/.exec(parte);
+    if (intervalo) {
+      const inicio = Number(intervalo[1]), fim = Number(intervalo[2]);
+      if (!Number.isSafeInteger(inicio) || !Number.isSafeInteger(fim) || inicio < 1 || fim < inicio || fim - inicio > 10000) continue;
+      for (let n = inicio; n <= fim; n++) numeros.add(n);
+      continue;
+    }
+    if (/^\d+$/.test(parte)) {
+      const n = Number(parte);
+      if (Number.isSafeInteger(n) && n > 0) numeros.add(n);
+    }
+  }
+  return [...numeros].sort((a, b) => a - b);
+}
+
 export function filtrarArvoresMapa(itens: readonly ArvoreClassificadaMapa[], filtro: FiltroMapa, busca: string) {
   const termo = normalizarMapa(busca);
-  const encontradas = itens.filter(({ arvore, plaquetas }) => !termo || (/^\d+$/.test(termo)
-    ? arvore.numero === Number(termo) || plaquetas.includes(Number(termo))
-    : normalizarMapa(arvore.nome_vulgar).includes(termo)));
+  const numeros = numerosDoFiltroArvores(busca);
+  const expressaoNumerica = !!numeros.length && /^[\d\s,;-]+$/.test(busca.trim());
+  const encontradas = itens.filter(({ arvore, plaquetas }) => !termo || (expressaoNumerica
+    ? numeros.includes(arvore.numero) || plaquetas.some((p) => numeros.includes(p))
+    : /^\d+$/.test(termo)
+      ? arvore.numero === Number(termo) || plaquetas.includes(Number(termo))
+      : normalizarMapa(arvore.nome_vulgar).includes(termo)));
   return {
     visiveis: encontradas.filter(t => filtro === 'geral' || t.grupo === filtro),
     ocultas: termo ? encontradas.filter(t => filtro !== 'geral' && t.grupo !== filtro) : [],

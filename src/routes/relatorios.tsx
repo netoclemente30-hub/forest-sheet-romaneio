@@ -1,3 +1,4 @@
+import { pode } from "@/lib/funcoes";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -32,12 +33,13 @@ type Tipo = "geral" | "rendimento" | "romaneios" | "estoque";
 const NOMES: Record<Tipo, string> = { geral: "Geral da empresa", rendimento: "Rendimento do desdobro", romaneios: "Romaneios emitidos", estoque: "Estoque consolidado" };
 
 function Relatorios() {
-  const { empresaId } = useAuth();
+  const { empresaId, papel } = useAuth();
+  const podeSerraria = pode(papel, "serraria_ver");
   const empresa = getEmpresaAtiva() ?? empresaId;
   const toras = useQuery(torasQuery);
   const roms = useQuery(romaneiosQuery);
-  const pacotes = useQuery(madeiraQuery(empresa));
-  const cargas = useQuery(cargasSerradasQuery(empresa));
+  const pacotes = useQuery({ ...madeiraQuery(empresa), enabled: podeSerraria && !!empresa });
+  const cargas = useQuery({ ...cargasSerradasQuery(empresa), enabled: podeSerraria && !!empresa });
   const [tipo, setTipo] = useState<Tipo>("geral");
   const [inicio, setInicio] = useState("");
   const [fim, setFim] = useState("");
@@ -48,19 +50,22 @@ function Relatorios() {
   const especies = useMemo(() => {
     const s = new Set<string>();
     for (const t of toras.data ?? []) if (t.especie?.trim()) s.add(t.especie.trim());
-    for (const p of pacotes.data ?? []) for (const i of p.itens) if (i.especie.trim()) s.add(i.especie.trim());
+    for (const p of (podeSerraria ? pacotes.data : []) ?? []) for (const i of p.itens) if (i.especie.trim()) s.add(i.especie.trim());
     return [...s].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [toras.data, pacotes.data]);
+  }, [toras.data, pacotes.data, podeSerraria]);
 
   const tabelas: Tabela[] = useMemo(() => {
     const p = { inicio, fim, especie };
-    if (tipo === "geral") return tabelaGeral(toras.data ?? [], roms.data ?? [], pacotes.data ?? [], cargas.data ?? [], p);
-    if (tipo === "rendimento") return tabelaRendimento(toras.data ?? [], pacotes.data ?? [], p);
-    if (tipo === "romaneios") return tabelaRomaneios(roms.data ?? [], cargas.data ?? [], p);
-    return tabelaEstoque(toras.data ?? [], roms.data ?? [], pacotes.data ?? [], especie);
-  }, [tipo, inicio, fim, especie, toras.data, pacotes.data, roms.data, cargas.data]);
+    const torasVisiveis = podeSerraria ? toras.data ?? [] : (toras.data ?? []).filter((t) => t.origem === "manejo");
+    const pacotesVisiveis = podeSerraria ? pacotes.data ?? [] : [];
+    const cargasVisiveis = podeSerraria ? cargas.data ?? [] : [];
+    if (tipo === "geral") return tabelaGeral(torasVisiveis, roms.data ?? [], pacotesVisiveis, cargasVisiveis, p);
+    if (tipo === "rendimento") return tabelaRendimento(torasVisiveis, pacotesVisiveis, p);
+    if (tipo === "romaneios") return tabelaRomaneios(roms.data ?? [], cargasVisiveis, p);
+    return tabelaEstoque(torasVisiveis, roms.data ?? [], pacotesVisiveis, especie);
+  }, [tipo, inicio, fim, especie, toras.data, pacotes.data, roms.data, cargas.data, podeSerraria]);
 
-  const carregando = toras.isLoading || roms.isLoading || pacotes.isLoading || cargas.isLoading;
+  const carregando = toras.isLoading || roms.isLoading || (podeSerraria && (pacotes.isLoading || cargas.isLoading));
   const filtro = [inicio || fim ? `Período: ${inicio ? inicio.split("-").reverse().join("/") : "início"} a ${fim ? fim.split("-").reverse().join("/") : "hoje"}` : "", especie ? `Espécie: ${especie}` : ""].filter((x, i) => x && !(tipo === "estoque" && i === 0)).join(" · ");
 
   async function gerar(formato: "pdf" | "xlsx") {
@@ -72,11 +77,11 @@ function Relatorios() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-bold">Relatórios</h1>
+      <h1 className="font-display text-2xl font-bold">Relatórios{!podeSerraria && " de Manejo"}</h1>
       <Tabs value={tipo} onValueChange={(v) => { setTipo(v as Tipo); setArquivo(null); }}>
         <TabsList className="w-full h-auto grid grid-cols-2 sm:grid-cols-4">
           <TabsTrigger value="geral" className="whitespace-normal">Geral</TabsTrigger>
-          <TabsTrigger value="rendimento" className="whitespace-normal">Rendimento</TabsTrigger>
+          {podeSerraria && <TabsTrigger value="rendimento" className="whitespace-normal">Rendimento</TabsTrigger>}
           <TabsTrigger value="romaneios" className="whitespace-normal">Romaneios</TabsTrigger>
           <TabsTrigger value="estoque" className="whitespace-normal">Estoque</TabsTrigger>
         </TabsList>

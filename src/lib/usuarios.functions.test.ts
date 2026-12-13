@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), listUsers: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), listUsers: vi.fn(), from: vi.fn(), authenticatedFrom: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     const builder = {
@@ -15,9 +15,10 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { auth: { admin: { listUsers: mocks.listUsers } }, from: mocks.from },
 }));
-import { listarUsuarios } from "./usuarios.functions";
+import { listarEmpresas, listarUsuarios } from "./usuarios.functions";
 const listar = listarUsuarios as unknown as (input: { context: unknown }) => Promise<unknown>;
-const context = { userId: "admin-a", supabase: { rpc: mocks.rpc } };
+const listarEmpresasAutenticada = listarEmpresas as unknown as (input: { context: unknown }) => Promise<unknown>;
+const context = { userId: "admin-a", supabase: { rpc: mocks.rpc, from: mocks.authenticatedFrom } };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -30,9 +31,37 @@ beforeEach(() => {
       : [], error: null };
     return { select: () => ({ ...response, in: () => Promise.resolve(response) }) };
   });
+  mocks.authenticatedFrom.mockImplementation((table: string) => {
+    let empresaId: string | null = null;
+    const rows = [
+      { id: "empresa-a", nome: "A", cnpj: null, status: "ativa" },
+      { id: "empresa-b", nome: "B", cnpj: null, status: "ativa" },
+    ];
+    const query = {
+      select: (_fields: string, _options?: unknown) => query,
+      order: () => query,
+      eq: (_column: string, value: string) => {
+        if (table === "empresas") { empresaId = value; return query; }
+        return Promise.resolve({ count: value === "empresa-a" ? 3 : 8, error: null });
+      },
+      then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.filter((e) => !empresaId || e.id === empresaId), error: null }),
+    };
+    return query;
+  });
 });
 
 describe("listagem administrativa no servidor", () => {
+  it("lista empresas e conta toras com o cliente autenticado, respeitando as linhas retornadas", async () => {
+    mocks.rpc.mockImplementation((name: string, args?: { _role: string }) => Promise.resolve({
+      data: name === "has_role" ? args?._role === "superadmin" : null, error: null,
+    }));
+    const resultado = await listarEmpresasAutenticada({ context }) as { id: string; toras: number }[];
+    expect(resultado).toEqual([{ id: "empresa-a", nome: "A", cnpj: null, status: "ativa", toras: 3 }, { id: "empresa-b", nome: "B", cnpj: null, status: "ativa", toras: 8 }]);
+    expect(mocks.authenticatedFrom).toHaveBeenCalledWith("empresas");
+    expect(mocks.authenticatedFrom).toHaveBeenCalledWith("toras");
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
   for (const falha of [false, true]) {
     it(`nega admin sem empresa (erro de consulta: ${falha}) antes de usar acesso privilegiado`, async () => {
       mocks.rpc.mockImplementation((name: string, args?: { _role: string }) => Promise.resolve({

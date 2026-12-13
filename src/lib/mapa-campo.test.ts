@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Arvore } from "./data";
 import {
   ALTURA_MAPA, LARGURA_MAPA, acoesProximasMapa,
-  centroMapa, janelaMapa, limitarZoom,
+  centroMapa, janelaMapa, limitarZoom, numerosDoFiltroArvores,
   classificarArvoreMapa, classificarInventarioMapa, filtrarArvoresMapa, contarGruposMapa, GRUPOS_MAPA,
 } from "./mapa-campo";
 import { projetarDados } from './offline/projecao';
@@ -79,6 +79,16 @@ describe('classificação e filtros offline do inventário no mapa', () => {
     expect(classificarInventarioMapa(projetarDados('arvores', [a], status, empresa), [], empresa, a.autex)[0]?.grupo).toBe('abatidas');
     const virtual = [{ id: 'virtual', criadoEm: 3, op: { tipo: 'toras_virtuais', empresa_id: empresa, toras: [], remover: [] } }] as unknown as ItemFila[];
     expect(classificarInventarioMapa([a], projetarDados<Tora>('toras', [], virtual, empresa), empresa, a.autex)[0]?.grupo).toBe('exploraveis');
+  });
+  it('interpreta filtros múltiplos, intervalos e combinações sem duplicar identidades', () => {
+    expect(numerosDoFiltroArvores('9, 6;8 10')).toEqual([6, 8, 9, 10]);
+    expect(numerosDoFiltroArvores('10-12,9,12-15,20')).toEqual([9, 10, 11, 12, 13, 14, 15, 20]);
+    expect(numerosDoFiltroArvores('15-10,0,1-999999')).toEqual([]);
+    const itens = classificarInventarioMapa([
+      { ...arvore, numero: 9 }, { ...arvore, id: '14', numero: 14 }, { ...arvore, id: '21', numero: 21 },
+    ], [{ empresa_id: empresa, autex: arvore.autex, arvore: 14, plaqueta: 808 }, { empresa_id: empresa, autex: arvore.autex, arvore: 21, plaqueta: 815 }], empresa, arvore.autex);
+    expect(filtrarArvoresMapa(itens, 'geral', '9, 12-15, 808').visiveis.map((i) => i.arvore.numero)).toEqual([9, 14]);
+    expect(filtrarArvoresMapa(itens, 'geral', '20-22').visiveis.map((i) => i.arvore.numero)).toEqual([21]);
   });
 });
 

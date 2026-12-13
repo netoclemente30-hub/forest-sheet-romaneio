@@ -11,13 +11,15 @@ type PontoXY = { x: number; y: number };
 type Ponteiro = PontoXY & { clientX: number; clientY: number };
 
 export function MapaGpsZoom({
-  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false, grupos,
+  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false, grupos, alvo = null, alvoPosicao = null,
 }: {
   autex: string;
   grupos?: ReadonlyMap<string, GrupoMapa>;
   arvores: PontoArvore[];
   percursos: string[];
   atual: PontoXY | null;
+  alvo?: string | null;
+  alvoPosicao?: PontoXY | null;
   aoSelecionar: (arvore: Arvore) => void;
   telaCheia?: boolean;
 }) {
@@ -33,6 +35,7 @@ export function MapaGpsZoom({
   }, [zoom]);
 
   const caixa = janelaMapa(centro.x, centro.y, zoom);
+  const pontoAlvo = (alvo ? arvores.find((p) => p.arvore.id === alvo) : undefined) ?? (alvoPosicao ? { ...alvoPosicao } : undefined);
   function mudarZoom(proximo: number) {
     const z = limitarZoom(proximo);
     setZoom(z);
@@ -134,6 +137,9 @@ export function MapaGpsZoom({
         {percursos.map((pontos, i) =>
           <polyline key={i} points={pontos} fill="none" stroke="var(--color-accent)" strokeWidth="5"
             strokeLinecap="round" strokeLinejoin="round" />)}
+        {atual && pontoAlvo && <line x1={atual.x} y1={atual.y} x2={pontoAlvo.x} y2={pontoAlvo.y}
+          stroke="var(--color-primary)" strokeWidth={3 / zoom} strokeDasharray={`${8 / zoom} ${6 / zoom}`} pointerEvents="none" />}
+        {atual && pontoAlvo && !arvores.some((p) => p.arvore.id === alvo) && <circle cx={pontoAlvo.x} cy={pontoAlvo.y} r={8 / zoom} fill="var(--color-primary)" stroke="#ffffff" strokeWidth={2 / zoom} pointerEvents="none" />}
         {arvores.map(({ arvore, x, y }) =>
           <g key={arvore.id} data-arvore-mapa="true" role="button" tabIndex={0}
             aria-label={"Árvore " + arvore.numero + ", " + arvore.nome_vulgar +

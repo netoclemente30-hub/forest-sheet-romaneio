@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Crosshair, Expand, MapPin, Play, Square, TreePine, Tractor } from "lucide-react";
+import { ArrowLeft, Crosshair, Expand, MapPin, Navigation, Play, Square, TreePine, Tractor, Download } from "lucide-react";
 import { arvoresQuery, torasQuery, rastrosQuery, type Arvore } from "@/lib/data";
 import { ArrastoArvore } from "@/components/ArrastoArvore";
 import { arrastosArvoresQuery } from "@/lib/arrasto-arvore";
@@ -41,6 +41,9 @@ import { useFilaOffline } from "@/hooks/useFilaOffline";
 import { projetarDados } from "@/lib/offline/projecao";
 import { FiltrosArvoresMapa } from "@/components/FiltrosArvoresMapa";
 import { arvoresProximas } from "@/lib/geopdf";
+import { converterParaUTMSirgas2000, rumoGraus } from "@/lib/coordenadas-mapa";
+import { gerarGpx, gerarKml } from "@/lib/trilhas-exportacao";
+import { salvarArquivo } from "@/lib/arquivo";
 
 function textoErroGps(codigo: number): string {
   if (codigo === 1) return "Permita o acesso à localização do aparelho para usar o mapa";
@@ -75,6 +78,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const [rastreando, setRastreando] = useState(false);
   const [statusGps, setStatusGps] = useState("O rastreio funciona sem internet usando o GPS do aparelho");
   const [selecionada, setSelecionada] = useState("");
+  const [alvoNavegacao, setAlvoNavegacao] = useState<Arvore | null>(null);
   const [editando, setEditando] = useState<Arvore | null>(null);
   const [posicaoEdicao, setPosicaoEdicao] = useState<Coordenada | null>(null);
   const [gpsCapturadoNoLocal, setGpsCapturadoNoLocal] = useState(false);
@@ -200,6 +204,12 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     return p ? [{ arvore: a, x: p.x, y: p.y }] : [];
   }), [arvoresVisiveis, projecao]);
   const posicaoMapa = atual ? projecao.get("posicao-atual") ?? null : null;
+  const pontoAlvoMapa = alvoNavegacao ? projecao.get(alvoNavegacao.id) ?? null : null;
+  const utmAtual = atual ? converterParaUTMSirgas2000(atual) : null;
+  const distanciaAlvo = atual && alvoNavegacao?.latitude != null && alvoNavegacao.longitude != null
+    ? distanciaMetros(atual, { lat: Number(alvoNavegacao.latitude), lng: Number(alvoNavegacao.longitude) }) : null;
+  const rumoAlvo = atual && alvoNavegacao?.latitude != null && alvoNavegacao.longitude != null
+    ? rumoGraus(atual, { lat: Number(alvoNavegacao.latitude), lng: Number(alvoNavegacao.longitude) }) : null;
 
   const percursos = useMemo(() => {
     const grupos = new Map<string, PontoRastro[]>();
@@ -307,6 +317,13 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
       {barraFiltros}
       <p role="status" className="text-xs text-muted-foreground">{arvoresVisiveis.length} árvore(s) no filtro · {arvoresVisiveis.filter(a => !pontoDaArvore(a)).length} sem coordenadas. As cores usam os dados salvos neste aparelho.</p>
       {(toras.isError || pendentes.erro) && <p role="alert" className="text-sm text-destructive">Não foi possível carregar todos os lançamentos. A classificação pode estar incompleta.</p>}
+      {alvoNavegacao && <section className="rounded-lg border bg-card p-3" aria-label="Navegação até árvore">
+        <div className="flex items-start gap-3"><Navigation className="mt-1 size-5 shrink-0 text-primary" /><div className="min-w-0 flex-1">
+          <p className="font-semibold">Alvo: árvore {alvoNavegacao.numero} · {alvoNavegacao.nome_vulgar}</p>
+          {!atual ? <p role="status" className="text-sm text-muted-foreground">GPS indisponível. Ative a localização para calcular distância e rumo.</p> : <p className="text-sm">{distanciaAlvo == null ? "Sem coordenadas cadastradas para esta árvore" : `${Math.round(distanciaAlvo)} m`} {rumoAlvo != null && `· rumo ${Math.round(rumoAlvo)}°`}</p>}
+          {atual && utmAtual && <p className="text-xs text-muted-foreground">GPS {atual.lat.toFixed(6)}, {atual.lng.toFixed(6)} · UTM ${utmAtual.zona}${utmAtual.hemisferio} {Math.round(utmAtual.leste)} E, {Math.round(utmAtual.norte)} N · precisão ${atual.precisao == null ? "—" : `${Math.round(atual.precisao)} m`}</p>}
+        </div><Button type="button" size="sm" variant="outline" onClick={() => setAlvoNavegacao(null)}>Encerrar</Button></div>
+      </section>}
       <GeoPdfMapa podeVincular={podeAbater} autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual} rastros={todosPontos} encerrado={encerrado} onArvore={abrirArvore} />
 
       {!encerrado && <section className="space-y-2" aria-label="Árvores próximas ao GPS">
@@ -343,7 +360,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
           </Button>
         </div>
         <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
-          atual={posicaoMapa} aoSelecionar={abrirArvore} />
+          atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} />
       </div>
 
       {telaCheia && (
@@ -369,7 +386,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
           {barraFiltros}
           {mapaExibido === "gps" ? (
             <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
-              atual={posicaoMapa} aoSelecionar={abrirArvore} telaCheia />
+                atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} telaCheia />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <GeoPdfMapa autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual}
@@ -413,13 +430,14 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
         </div>
       )}
 
-      <div role="status" className="rounded-lg bg-secondary px-3 py-2 text-sm">{statusGps}</div>
+      <div role="status" className="rounded-lg bg-secondary px-3 py-2 text-sm">{statusGps}{atual && <div className="mt-1 text-xs">Lat {atual.lat.toFixed(6)} · Lon {atual.lng.toFixed(6)}{utmAtual && ` · UTM SIRGAS 2000 ${utmAtual.zona}${utmAtual.hemisferio} ${Math.round(utmAtual.leste)} E / ${Math.round(utmAtual.norte)} N`} · Precisão {atual.precisao == null ? "—" : `${Math.round(atual.precisao)} m`}</div>}</div>
       {podeRastrear && (rastreando || pontosAtivos.length) ? (
         <Button className="w-full" variant="secondary" disabled={busy} onClick={encerrarRastreio}><Square /> {busy ? "Salvando rastro…" : `Encerrar e salvar rastro (${pontosAtivos.length} pontos)`}</Button>
       ) : !encerrado && podeRastrear ? (
         <Button className="w-full" onClick={iniciarRastreio}><Play /> Iniciar rastreio GPS</Button>
       ) : null}
       <p className="text-xs text-muted-foreground">Durante o rastreio, mantenha o aplicativo aberto e a tela ligada. O GPS continua funcionando sem sinal de celular.</p>
+      <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!todosPontos.length} onClick={() => void salvarArquivo({ blob: gerarGpx(todosPontos, `AUTEX ${autex}`), nome: `rastro_${autex}.gpx` })}><Download />Exportar GPX</Button><Button type="button" size="sm" variant="outline" disabled={!todosPontos.length} onClick={() => void salvarArquivo({ blob: gerarKml(todosPontos, `AUTEX ${autex}`), nome: `rastro_${autex}.kml` })}><Download />Exportar KML</Button></div>
 
       {!encerrado && <section className="space-y-3 rounded-xl border bg-card p-3">
         <div><h2 className="text-xl font-bold">Localizar ou registrar abatimento</h2><p className="text-sm text-muted-foreground">Escolha uma árvore da ficha e confirme a posição no local.</p></div>
@@ -447,6 +465,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
             <DialogDescription>AUTEX {autex} · Picada {editando?.picada ?? "—"}</DialogDescription>
           </DialogHeader>
           {editando && <div className="space-y-4">
+            <Button type="button" variant="outline" className="w-full" disabled={editando.latitude == null || editando.longitude == null} onClick={() => { setAlvoNavegacao(editando); setEditando(null); }}><Navigation /> Definir como alvo de navegação</Button>
             {editando.nao_abatida_motivo && <div className="rounded-lg border border-destructive px-3 py-2 text-sm font-semibold text-destructive">Não abatida · {textoMotivo(editando.nao_abatida_motivo)}</div>}
             {editando.abatida_em && <div className="rounded-lg bg-destructive px-3 py-2 text-sm font-semibold text-destructive-foreground">Abatida em {new Date(editando.abatida_em).toLocaleString("pt-BR")}</div>}
             <div className="rounded-lg bg-secondary p-3 text-sm">

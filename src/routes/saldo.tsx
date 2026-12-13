@@ -44,7 +44,7 @@ export const Route = createFileRoute("/saldo")({
 
 function Saldo() {
   const toras = useQuery(torasQuery);
-  const { empresaId, session, papel } = useAuth();
+  const { empresaId, session, papel, simulando } = useAuth();
   const podeOperar = pode(papel, "serraria_operar");
   const podeEditar = pode(papel, "usuarios_gerenciar");
   const [empresaOffline, setEmpresaOffline] = useState<{ usuario: string; empresa: string } | null>(null);
@@ -53,7 +53,7 @@ function Saldo() {
     if (!usuario) return;
     const chave = `encaixe-empresa:${usuario}`;
     try {
-      if (empresaId) {
+      if (empresaId && !simulando) {
         localStorage.setItem(chave, empresaId);
         setEmpresaOffline({ usuario, empresa: empresaId });
       } else {
@@ -61,7 +61,7 @@ function Saldo() {
         if (salva) setEmpresaOffline({ usuario, empresa: salva });
       }
     } catch { /* a empresa online continua disponível */ }
-  }, [usuario, empresaId]);
+  }, [usuario, empresaId, simulando]);
   const [empresaSelecionada, setEmpresaSelecionada] = useState<string | null>(null);
   useEffect(() => {
     const atualizar = () => setEmpresaSelecionada(getEmpresaAtiva());

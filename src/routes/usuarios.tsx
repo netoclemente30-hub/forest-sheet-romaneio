@@ -66,6 +66,7 @@ function UsuariosPage() {
   }
 
   const souSuperAdmin = isSuperAdmin;
+  const listaUsuarios = (usuarios.data ?? []).filter((u) => souSuperAdmin || u.empresaId === minhaEmpresaId);
   const listaEmpresas = souSuperAdmin ? (empresas.data ?? []) : (empresas.data ?? []).filter((e) => e.id === minhaEmpresaId);
 
   async function criar(e: React.FormEvent) {
@@ -284,7 +285,7 @@ function UsuariosPage() {
       </form>
 
       <div className="bg-card border rounded-xl divide-y">
-        {(usuarios.data ?? []).map((u) => (
+        {listaUsuarios.map((u) => (
           <div key={u.id} className="p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -368,7 +369,7 @@ function UsuariosPage() {
             </div>
           </div>
         ))}
-        {usuarios.data && !usuarios.data.length && <div className="p-4 text-sm text-muted-foreground">Nenhum usuário encontrado.</div>}
+        {usuarios.data && !listaUsuarios.length && <div className="p-4 text-sm text-muted-foreground">Nenhum usuário encontrado.</div>}
       </div>
     </div>
   );

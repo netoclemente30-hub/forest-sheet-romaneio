@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { TouchEvent as ReactTouchEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, LoaderCircle, Map as MapIcon, Minus, Plus } from "lucide-react";
+import { Crosshair, LoaderCircle, Map as MapIcon, Minus, Plus, Ruler } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { baixarMapaPdf, mapaPdfQuery } from "@/lib/mapa-pdf";
 import { conversorMapa, renderizarGeoPdf, type MapaRenderizado } from "@/lib/geopdf";
-import type { Coordenada, PontoRastro } from "@/lib/exploracao";
+import { distanciaMetros, type Coordenada, type PontoRastro } from "@/lib/exploracao";
 import { GRUPOS_MAPA, classificarArvoreMapa, type GrupoMapa } from "@/lib/mapa-campo";
 import { LegendaArvoresMapa } from "./FiltrosArvoresMapa";
 import type { Arvore } from "@/lib/data";
@@ -23,6 +23,9 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [opacidadeMapa, setOpacidadeMapa] = useState(100);
+  const [medindo, setMedindo] = useState(false);
+  const [pontosMedicao, setPontosMedicao] = useState<[number, number][]>([]);
   const [vincular, setVincular] = useState("");
   const [busca, setBusca] = useState("");
   const container = useRef<HTMLDivElement>(null);
@@ -51,6 +54,8 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
   }) : [];
   const posicao = atual && converter ? converter.tela(atual) : null;
   const noMapa = !!(posicao && mapa && posicao[0] >= 0 && posicao[1] >= 0 && posicao[0] <= mapa.largura && posicao[1] <= mapa.altura);
+  const distanciaMedicao = converter && pontosMedicao.length === 2
+    ? distanciaMetros(converter.gps(...pontosMedicao[0]!), converter.gps(...pontosMedicao[1]!)) : null;
   const percursos = new Map<string, string[]>();
   if (converter) for (const p of rastros) {
     const grupo = p.sessao_id ?? "antigo";
@@ -93,12 +98,21 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
         <Button size="icon" variant="outline" aria-label="Centralizar minha posição" title="Centralizar minha posição" disabled={!noMapa} onClick={centralizar}><Crosshair /></Button>
         <span className="ml-auto text-xs text-muted-foreground">Página {mapa.geo.pagina} · pinça para zoom</span>
       </div>
+      <label className="flex items-center gap-3 text-xs">Opacidade do GeoPDF <input aria-label="Opacidade do GeoPDF" type="range" min="0" max="100" step="5" value={opacidadeMapa} onChange={(e) => setOpacidadeMapa(Number(e.target.value))} className="min-w-0 flex-1" /><span className="w-10 text-right">{opacidadeMapa}%</span></label>
+      <div className="flex flex-wrap items-center gap-2"><Button type="button" size="sm" variant={medindo ? "default" : "outline"} onClick={() => { setMedindo((v) => !v); setPontosMedicao([]); }}><Ruler />{medindo ? "Toque em dois pontos" : "Régua"}</Button>{pontosMedicao.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => setPontosMedicao([])}>Limpar medida</Button>}{distanciaMedicao != null && <span role="status" className="text-sm">{distanciaMedicao < 1000 ? `${distanciaMedicao.toFixed(1)} m` : `${(distanciaMedicao / 1000).toFixed(3)} km`}</span>}</div>
       <div className="relative">
       <LegendaArvoresMapa />
       <div ref={container} onTouchStart={iniciarPinça} onTouchMove={moverPinça}
         onTouchEnd={() => { gestoZoom.current = null; }}
         className={(telaCheia ? "h-[calc(100dvh-330px)] min-h-[190px]" : "h-[440px] sm:h-[560px]") + " overflow-auto border bg-background"}>
         <svg ref={svg} viewBox={`0 0 ${mapa.largura} ${mapa.altura}`} width={`${zoom * 100}%`} className="block max-w-none" role="img" aria-label={`Planta georreferenciada da AUTEX ${autex}`} onClick={(e) => {
+          if (medindo) {
+            const matrix = svg.current?.getScreenCTM();
+            if (!matrix) return;
+            const ponto = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+            setPontosMedicao((anteriores) => anteriores.length === 1 ? [anteriores[0]!, [ponto.x, ponto.y]] : [[ponto.x, ponto.y]]);
+            return;
+          }
           const a = arvores.find((a) => a.id === vincular);
           const matrix = svg.current?.getScreenCTM();
           if (!a || !matrix || encerrado || !podeVincular) return;
@@ -106,7 +120,9 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
           onArvore(a, converter.gps(ponto.x, ponto.y));
           setVincular("");
         }}>
-          <image href={mapa.imagem} width={mapa.largura} height={mapa.altura} />
+          <image href={mapa.imagem} width={mapa.largura} height={mapa.altura} opacity={opacidadeMapa / 100} />
+          {pontosMedicao.length === 2 && <line x1={pontosMedicao[0]![0]} y1={pontosMedicao[0]![1]} x2={pontosMedicao[1]![0]} y2={pontosMedicao[1]![1]} stroke="var(--color-primary)" strokeWidth="3" strokeDasharray="8 6" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+          {pontosMedicao.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" fill="var(--color-primary)" stroke="white" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none" />)}
           {[...percursos].map(([id, pontos]) => <polyline key={id} points={pontos.join(" ")} fill="none" stroke="var(--color-accent)" strokeWidth="3" vectorEffect="non-scaling-stroke" />)}
           {pontos.map(({ a, x, y }) => <g key={a.id} role="button" tabIndex={0} aria-label={`Árvore ${a.numero} no GeoPDF · ${GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].label}`} onClick={(e) => { e.stopPropagation(); onArvore(a); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onArvore(a); } }} className="cursor-pointer">
             <circle cx={x} cy={y} r={mapa.largura / 180 / zoom} fill={GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].cor} stroke="#ffffff" strokeWidth="2" vectorEffect="non-scaling-stroke" />

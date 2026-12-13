@@ -1,3 +1,4 @@
+import { SimularFuncao } from './SimularFuncao';
 import { LogoGestor } from "@/components/LogoGestor";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse } from "lucide-react";
@@ -12,7 +13,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSituacaoEmpresa, EmpresaInativa, AvisoDemonstracao } from "@/components/SituacaoEmpresa";
 import { ApresentacaoPagina } from "@/components/apresentacao/ApresentacaoPagina";
 import { supabase } from "@/integrations/supabase/client";
-import { Capacitor } from "@capacitor/core";
 import { VersaoAplicativo } from "@/components/VersaoAplicativo";
 import { getEmpresaAtiva, setEmpresaAtiva } from "@/lib/empresa";
 import { SyncStatus } from "./SyncStatus";
@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { MANEJO, secaoDaRota, ehRotaPublica } from "@/lib/nav";
 import { nomePapel, pode, rotaInicial, rotaPermitida, type Papel } from "@/lib/funcoes";
 import { comCache } from "@/lib/offline/cache";
-import { chaveEmpresasMenu, manterNaTrocaDeEmpresa } from "@/lib/empresas-consulta";
+import { chaveEmpresasMenu, listarEmpresasMenu, manterNaTrocaDeEmpresa } from "@/lib/empresas-consulta";
 import { EscolherAparencia } from "@/components/Aparencia";
 
 const nav = [
@@ -46,7 +46,7 @@ const navBase = (papel: Papel) => {
   if (papel === "superadmin" || papel === "admin_empresa")
     return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros, { to: "/usuarios" as const, label: "Usuários", icon: Users }];
   if (papel === "cortador" || papel === "tratorista") return [mapa];
-  if (papel === "romaneador") return [toras, patios, mapa];
+  if (papel === "romaneador") return [{ to: "/base" as const, label: "Manejo", icon: TreePine }, toras, patios, carga, mapa];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
   if (papel === "gerente_patio") return [serraria, relatorios];
   if (papel === "gerente_escritorio") return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros];
@@ -66,7 +66,7 @@ export function AppShell() {
 
 function OperationalAppShell() {
   const installation = useInstallApp();
-  const { session, loading, isSuperAdmin, papel, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
+  const { session, loading, isSuperAdmin, isSuperAdminReal, papel, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
   const qc = useQueryClient();
   const contaAnterior = useRef<string | null>(null);
   const [contextoPronto, setContextoPronto] = useState<string | null>(null);
@@ -76,13 +76,13 @@ function OperationalAppShell() {
     if (contaAnterior.current !== atual) {
       qc.clear();
       let selecao = "";
-      try { selecao = atual && isSuperAdmin ? localStorage.getItem(`empresa-selecionada:${atual}`) ?? "" : ""; } catch { /* use own company */ }
+      try { selecao = atual && isSuperAdminReal ? localStorage.getItem(`empresa-selecionada:${atual}`) ?? "" : ""; } catch { /* use own company */ }
       setEmpresaAtiva(selecao || null);
       setEmpresaSel(selecao);
       contaAnterior.current = atual;
       setContextoPronto(atual);
     }
-  }, [session?.user.id, qc, isSuperAdmin]);
+  }, [session?.user.id, qc, isSuperAdminReal]);
   async function sair() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) { toast.error(error.message); return; }
@@ -94,9 +94,9 @@ function OperationalAppShell() {
   useEffect(() => {
     if (!session || permissoesCarregando) return;
     let selecao = "";
-    if (isSuperAdmin) { try { selecao = localStorage.getItem(`empresa-selecionada:${session.user.id}`) ?? ""; } catch { /* cannot recover selection */ } }
+    if (isSuperAdminReal) { try { selecao = localStorage.getItem(`empresa-selecionada:${session.user.id}`) ?? ""; } catch { /* cannot recover selection */ } }
     setEmpresaAtiva(selecao || null); setEmpresaSel(selecao);
-  }, [session?.user.id, isSuperAdmin]);
+  }, [session?.user.id, isSuperAdminReal, permissoesCarregando]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const secao = secaoDaRota(pathname, papel);
   const manejo = secao === "manejo";
@@ -122,18 +122,9 @@ function OperationalAppShell() {
   }
   const empresas = useQuery({
     queryKey: chaveEmpresasMenu(session?.user.id),
-    enabled: Boolean(session) && isSuperAdmin,
+    enabled: Boolean(session) && contextoPronto === session?.user.id && !loading && !permissoesCarregando && isSuperAdminReal,
     networkMode: "always",
-    queryFn: () => comCache("empresas-menu", async () => {
-      if (Capacitor.isNativePlatform() || import.meta.env.MODE === "android") {
-        // O cliente usa a sessão e as políticas de acesso do banco.
-        const { data, error } = await supabase.from("empresas").select("id, nome, status").order("nome");
-        if (error) throw error;
-        return data ?? [];
-      }
-      const { listarEmpresas } = await import("@/lib/usuarios.functions");
-      return listarEmpresas();
-    }, null),
+    queryFn: () => comCache("empresas-menu", () => listarEmpresasMenu(supabase), session?.user.id ?? null),
   });
   const situacao = useSituacaoEmpresa(Boolean(session) && !isSuperAdmin);
   // Páginas públicas (QR da tora e apresentação) abrem sem login.
@@ -179,8 +170,8 @@ function OperationalAppShell() {
             🔔 {(empresas.data ?? []).filter((e) => e.status === "pendente").length} novo(s) cadastro(s) aguardando liberação
           </Link>
         )}
-        {isSuperAdmin && (
-          <div className="flex items-center gap-1 min-w-0 basis-full">
+        {isSuperAdminReal && (
+          <div className="flex flex-wrap items-center gap-2 min-w-0 basis-full">
             <Building2 className="size-4 shrink-0 opacity-80" />
             <select
               aria-label="Empresa que você está visualizando"
@@ -208,6 +199,8 @@ function OperationalAppShell() {
                 <option key={e.id} value={e.id}>{e.nome}</option>
               ))}
             </select>
+            {empresas.isError && <div role="alert" className="basis-full text-xs">Não foi possível carregar as empresas.<button type="button" className="ml-2 underline" onClick={() => void empresas.refetch()}>Tentar novamente</button></div>}
+            <SimularFuncao />
           </div>
         )}
       </header>
@@ -259,7 +252,7 @@ function OperationalAppShell() {
             <Link to={rotaInicial(papel)} className="text-primary underline">Voltar para minha área</Link>
           </div>
         ) : (
-          <div key={empresaSel}>
+          <div key={empresaSel + ":" + papel}>
             <Outlet />
           </div>
         )}

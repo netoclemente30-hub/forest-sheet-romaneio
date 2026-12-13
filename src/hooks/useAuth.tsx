@@ -1,13 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { lerEmpresaSalva, salvarEmpresaDoUsuario } from '@/lib/empresa';
+import { EVENTO_EMPRESA, getEmpresaAtiva, lerEmpresaSalva, salvarEmpresaDoUsuario } from '@/lib/empresa';
+import { EVENTO_SIMULACAO, lerSimulacao, podeSimular, salvarSimulacao, type PapelSimulado } from '@/lib/simulacao-funcao';
 import { papelDoUsuario, funcaoValida, type FuncaoFuncionario } from '@/lib/funcoes';
 import { lerSessaoLocal } from '@/lib/offline/sessao';
 import { lerPermissoes, salvarPermissoes, invalidarPermissoes, type PermissoesSalvas } from '@/lib/offline/permissoes';
 import { comPrazo, erroDeRede, informarConexao } from '@/lib/offline/conexao';
 
 type EstadoPermissoes = 'validando' | 'validado' | 'offline' | 'indisponivel';
+function acompanharSimulacao(atualizar: () => void) {
+  window.addEventListener(EVENTO_SIMULACAO, atualizar);
+  window.addEventListener(EVENTO_EMPRESA, atualizar);
+  return () => {
+    window.removeEventListener(EVENTO_SIMULACAO, atualizar);
+    window.removeEventListener(EVENTO_EMPRESA, atualizar);
+  };
+}
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -113,6 +122,23 @@ export function useAuth() {
       document.removeEventListener('visibilitychange', reconectar); data.subscription.unsubscribe();
     };
   }, []);
-  const papel = papelDoUsuario(isSuperAdmin, isAdmin, funcao);
-  return { session, loading, permissoesCarregando, estadoPermissoes, isAdmin, isSuperAdmin, empresaId, funcao, papel };
+  const podeSimularFuncao = podeSimular(session?.user.email, isSuperAdmin);
+  const escolhido = useSyncExternalStore<PapelSimulado>(acompanharSimulacao,
+    () => podeSimularFuncao && session ? lerSimulacao(session.user.id) : 'superadmin',
+    () => 'superadmin');
+  const empresaAtiva = useSyncExternalStore(acompanharSimulacao, getEmpresaAtiva, () => null);
+  // Never persist simulated permissions in the validated/offline authentication cache.
+  const simulando = podeSimularFuncao && escolhido !== 'superadmin' && !!empresaAtiva;
+  const papel = simulando ? escolhido : papelDoUsuario(isSuperAdmin, isAdmin, funcao);
+  function simularFuncao(proximo: PapelSimulado) {
+    if (!podeSimularFuncao || !session || (proximo !== 'superadmin' && !empresaAtiva)) return;
+    salvarSimulacao(session.user.id, proximo);
+  }
+  return { session, loading, permissoesCarregando, estadoPermissoes,
+    isAdmin: simulando ? papel === 'admin_empresa' : isAdmin,
+    isSuperAdmin: simulando ? false : isSuperAdmin,
+    empresaId: simulando ? empresaAtiva : empresaId,
+    funcao: simulando ? (funcaoValida(papel) ? papel : null) : funcao,
+    papel, isSuperAdminReal: isSuperAdmin, podeSimularFuncao, simulando,
+    funcaoSimulada: simulando ? escolhido : 'superadmin', simularFuncao };
 }

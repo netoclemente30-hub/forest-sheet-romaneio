@@ -1,3 +1,4 @@
+import { SimularFuncao } from '@/components/SimularFuncao';
 import { LogoGestor } from "@/components/LogoGestor";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -93,6 +94,8 @@ export function EngenheiroPagina() {
         <div className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 text-center shadow-sm sm:p-8">
           <ShieldAlert className="mx-auto size-10 text-destructive" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold uppercase">Módulo não liberado</h1>
+          <SimularFuncao />
+          <Link to="/">Voltar ao início</Link>
           <p className="text-sm text-muted-foreground">
             A conta <strong>{session.user.email}</strong> ainda não possui licença ativa para a Área
             do Engenheiro Florestal.
@@ -129,6 +132,7 @@ export function EngenheiroPagina() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <SimularFuncao />
             <Link
               to="/"
               className="inline-flex min-h-11 items-center gap-2 rounded-md border border-current/30 px-4 text-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2"
