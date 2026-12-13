@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { empresaDaOperacao } from "@/lib/cadastros-empresa";
+import { CalendarCheck, Users } from "lucide-react";
 
 export const Route = createFileRoute("/presenca")({
   staticData: { sitemap: false },
@@ -23,7 +24,7 @@ interface ColaboradorItem {
 }
 
 function PresencaPage() {
-  const { empresaId, isSuperAdmin } = useAuth();
+  const { empresaId, isSuperAdmin, papel } = useAuth();
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const [colaboradores, setColaboradores] = useState<ColaboradorItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,18 +33,26 @@ function PresencaPage() {
   const [dataSel, setDataSel] = useState(hoje);
 
   async function carregar() {
-    if (!empresa) { setLoading(false); return; }
+    if (!empresa) { setLoading(false); setColaboradores([]); return; }
     setLoading(true);
-    const { data, error } = await supabase
-      .from("transacoes_financeiras" as any)
-      .select("*")
-      .eq("empresa_id", empresa)
-      .eq("subaba", "funcionarios");
-    if (!error && data) {
-      const ativos = (data as unknown as ColaboradorItem[]).filter(
-        (c) => c.detalhes?.status !== "demitido"
-      );
-      setColaboradores(ativos);
+    try {
+      const { data, error } = await supabase
+        .from("financeiro_lancamentos" as any)
+        .select("*")
+        .eq("empresa_id", empresa)
+        .eq("subaba", "funcionarios");
+      if (error) {
+        console.warn(error.message);
+        setColaboradores([]);
+      } else if (data) {
+        const ativos = (data as unknown as ColaboradorItem[]).filter(
+          (c) => c.detalhes?.status !== "demitido"
+        );
+        setColaboradores(ativos);
+      }
+    } catch (e) {
+      console.warn(e);
+      setColaboradores([]);
     }
     setLoading(false);
   }
@@ -61,17 +70,18 @@ function PresencaPage() {
       ...item.detalhes,
       presenca_diaria: { ...historico, [chave]: status },
     };
-    const { error } = await supabase
-      .from("transacoes_financeiras" as any)
-      .update({ detalhes: novosDetalhes })
-      .eq("id", id);
-    if (error) {
-      toast.error("Erro ao registrar presença: " + error.message);
-    } else {
+    try {
+      const { error } = await supabase
+        .from("financeiro_lancamentos" as any)
+        .update({ detalhes: novosDetalhes })
+        .eq("id", id);
+      if (error) throw error;
       toast.success(`Presença registrada para ${item.titulo} (${turno})`);
       setColaboradores(
         colaboradores.map((c) => (c.id === id ? { ...c, detalhes: novosDetalhes } : c))
       );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao registrar presença.");
     }
   }
 
@@ -83,30 +93,32 @@ function PresencaPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold uppercase">Chamada de Presença</h1>
-          <p className="text-sm text-muted-foreground">Controle diário (08:00 e 14:00) para colaboradores ativos</p>
+          <h1 className="text-3xl font-bold uppercase flex items-center gap-2">
+            <CalendarCheck className="size-7 text-primary" /> Chamada de Presença Diária
+          </h1>
+          <p className="text-sm text-muted-foreground">Controle de turnos (08:00 e 14:00) para colaboradores ativos</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <input
             type="date"
             aria-label="Data da chamada"
-            className="h-9 rounded-md border px-2 text-sm bg-background"
+            className="h-10 rounded-md border px-3 text-sm bg-background"
             value={dataSel}
             onChange={(e) => setDataSel(e.target.value)}
           />
           <div className="flex rounded-md border p-0.5 bg-muted">
             <button
               onClick={() => setTurno("08:00")}
-              className={`px-3 py-1 text-xs rounded ${turno === "08:00" ? "bg-primary text-primary-foreground font-semibold" : ""}`}
+              className={`px-3 py-1.5 text-xs rounded transition-colors ${turno === "08:00" ? "bg-primary text-primary-foreground font-semibold" : ""}`}
             >
               08:00 (Manhã)
             </button>
             <button
               onClick={() => setTurno("14:00")}
-              className={`px-3 py-1 text-xs rounded ${turno === "14:00" ? "bg-primary text-primary-foreground font-semibold" : ""}`}
+              className={`px-3 py-1.5 text-xs rounded transition-colors ${turno === "14:00" ? "bg-primary text-primary-foreground font-semibold" : ""}`}
             >
               14:00 (Tarde)
             </button>
@@ -114,12 +126,17 @@ function PresencaPage() {
         </div>
       </div>
 
-      {!empresa && <p className="text-sm text-destructive">Selecione uma empresa no topo.</p>}
+      {!empresa && <p className="text-sm text-destructive">Selecione uma empresa no topo para realizar a chamada.</p>}
 
       {empresa && (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => marcarTodos("presente")}>Marcar Todos Presentes</Button>
-          <Button size="sm" variant="outline" onClick={() => marcarTodos("falta")}>Marcar Todos Falta</Button>
+        <div className="flex gap-2 flex-wrap bg-card border rounded-xl p-3 items-center justify-between">
+          <div className="text-sm font-semibold flex items-center gap-2">
+            <Users className="size-4 text-muted-foreground" /> {colaboradores.length} colaborador(es) ativo(s) na chamada do turno {turno} ({dataSel})
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={() => void marcarTodos("presente")}>Marcar Todos Presentes</Button>
+            <Button size="sm" variant="outline" onClick={() => void marcarTodos("falta")}>Marcar Todos Falta</Button>
+          </div>
         </div>
       )}
 
@@ -131,14 +148,14 @@ function PresencaPage() {
             <div key={c.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="font-bold text-base">{c.titulo}</div>
-                <div className="text-xs text-muted-foreground">Cargo: {c.detalhes?.cargo || "Colaborador"}</div>
+                <div className="text-xs text-muted-foreground">Cargo: <strong>{c.detalhes?.cargo || "Colaborador"}</strong></div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Button
                   size="sm"
                   variant={atual === "presente" ? "default" : "outline"}
                   className={atual === "presente" ? "bg-green-600 hover:bg-green-700 text-white" : ""}
-                  onClick={() => registrarPresenca(c.id, "presente")}
+                  onClick={() => void registrarPresenca(c.id, "presente")}
                 >
                   Presente (1.0)
                 </Button>
@@ -146,15 +163,15 @@ function PresencaPage() {
                   size="sm"
                   variant={atual === "meio_dia" ? "default" : "outline"}
                   className={atual === "meio_dia" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
-                  onClick={() => registrarPresenca(c.id, "meio_dia")}
+                  onClick={() => void registrarPresenca(c.id, "meio_dia")}
                 >
                   Meio Dia (0.5)
                 </Button>
                 <Button
                   size="sm"
                   variant={atual === "falta" ? "default" : "outline"}
-                  className={atual === "falta" ? "bg-destructive text-destructive-foreground" : ""}
-                  onClick={() => registrarPresenca(c.id, "falta")}
+                  className={atual === "falta" ? "bg-destructive text-destructive-foreground font-semibold" : ""}
+                  onClick={() => void registrarPresenca(c.id, "falta")}
                 >
                   Falta (1.0)
                 </Button>
@@ -162,7 +179,7 @@ function PresencaPage() {
                   size="sm"
                   variant={atual === "falta_justificada" ? "default" : "outline"}
                   className={atual === "falta_justificada" ? "bg-blue-600 text-white" : ""}
-                  onClick={() => registrarPresenca(c.id, "falta_justificada")}
+                  onClick={() => void registrarPresenca(c.id, "falta_justificada")}
                 >
                   Atestado / Justificada
                 </Button>
@@ -171,7 +188,7 @@ function PresencaPage() {
           );
         })}
         {!colaboradores.length && !loading && (
-          <div className="p-6 text-center text-sm text-muted-foreground">Nenhum colaborador ativo cadastrado.</div>
+          <div className="p-8 text-center text-sm text-muted-foreground">Nenhum colaborador ativo cadastrado para chamada nesta empresa.</div>
         )}
       </div>
     </div>
