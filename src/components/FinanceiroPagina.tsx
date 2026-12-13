@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { empresaDaOperacao } from "@/lib/cadastros-empresa";
+import { sincronizarColaboradoresFinanceiros, type ColaboradorLocal } from "@/lib/campo-local";
 
 interface LancamentoFinanceiro {
   id: string;
@@ -42,6 +43,8 @@ interface LancamentoFinanceiro {
     dia_quinzena?: string;
     dia_pagamento?: string;
     status?: "ativo" | "demitido";
+    tipo_registro?: "cadastro" | "folha";
+    colaborador_id?: string;
     data_demissao?: string;
     tipo_demissao?: string;
     motivo_demissao?: string;
@@ -76,6 +79,7 @@ export function FinanceiroPagina() {
   // Modais
   const [modalAberto, setModalAberto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [modoCadastroColaborador, setModoCadastroColaborador] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [reciboAberto, setReciboAberto] = useState(false);
@@ -153,6 +157,7 @@ export function FinanceiroPagina() {
 
   useEffect(() => {
     if (subabaAtiva === "funcionarios") {
+      if (modoCadastroColaborador) return;
       const sb = parseFloat(salarioBase) || 0;
       const ad = parseFloat(adicionais) || 0;
       const desc = parseFloat(descontos) || 0;
@@ -165,7 +170,7 @@ export function FinanceiroPagina() {
         setValor(liquido.toFixed(2));
       }
     }
-  }, [salarioBase, adicionais, descontos, faltasInjustificadas, subabaAtiva]);
+  }, [salarioBase, adicionais, descontos, faltasInjustificadas, subabaAtiva, modoCadastroColaborador]);
 
   async function carregar() {
     if (!empresa) {
@@ -184,7 +189,29 @@ export function FinanceiroPagina() {
         console.warn(error.message);
         setLancamentos([]);
       } else {
-        setLancamentos((dados as unknown as LancamentoFinanceiro[]) ?? []);
+        const itens = (dados as unknown as LancamentoFinanceiro[]) ?? [];
+        setLancamentos(itens);
+        const equipe = new Map<string, ColaboradorLocal>();
+        const perfisCadastro = new Set<string>();
+        for (const item of itens.filter((registro) => registro.subaba === "funcionarios")) {
+          const nomeNormalizado = item.titulo.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+          const chave = item.detalhes?.colaborador_id || nomeNormalizado;
+          const registro: ColaboradorLocal = {
+            id: `financeiro:${chave}`, empresaId: item.empresa_id, nome: item.titulo,
+            funcao: item.detalhes?.cargo || "Colaborador", equipe: null, observacoes: null,
+            ativo: item.detalhes?.status !== "demitido", origem: "financeiro",
+            criadoEm: item.criado_em, atualizadoEm: item.criado_em,
+          };
+          const atual = equipe.get(chave);
+          const cadastro = item.detalhes?.tipo_registro === "cadastro";
+          if (!atual || (cadastro && !perfisCadastro.has(chave))) {
+            equipe.set(chave, registro);
+            if (cadastro) perfisCadastro.add(chave);
+          }
+        }
+        const colaboradoresLocais = [...equipe.values()];
+        try { await sincronizarColaboradoresFinanceiros(empresa, colaboradoresLocais); }
+        catch (cacheError) { console.warn("Não foi possível atualizar o cache local da equipe.", cacheError); }
       }
     } catch (err) {
       console.warn(err);
@@ -200,6 +227,7 @@ export function FinanceiroPagina() {
   function abrirNovo() {
     if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
     setEditandoId(null);
+    setModoCadastroColaborador(false);
     setTitulo(subabaAtiva === "funcionarios" ? "Colaborador / Salário" : "");
     setCategoria(
       subabaAtiva === "funcionarios" ? "Salário" :
@@ -233,9 +261,39 @@ export function FinanceiroPagina() {
     setModalAberto(true);
   }
 
+  function abrirCadastroColaborador() {
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    setSubabaAtiva("funcionarios");
+    setEditandoId(null);
+    setModoCadastroColaborador(true);
+    setTitulo("");
+    setCategoria("Cadastro de colaborador");
+    setDescricao("");
+    setValor("0");
+    setData(new Date().toISOString().split("T")[0]);
+    setStatus("pendente");
+    setAutex("");
+    setSalarioBase("");
+    setCargoFunc("Cortador");
+    setCpfFunc("");
+    setEmailFunc("");
+    setPixFunc("");
+    setVestuarioFunc("M");
+    setCalcadoFunc("42");
+    setAdmissaoFunc(new Date().toISOString().split("T")[0]);
+    setNascimentoFunc("");
+    setDiaQuinzena("15");
+    setDiaPagamento("30");
+    setDescontos("0");
+    setAdicionais("0");
+    setFaltasInjustificadas("0");
+    setModalAberto(true);
+  }
+
   function abrirEditar(item: LancamentoFinanceiro) {
     if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
     setEditandoId(item.id);
+    setModoCadastroColaborador(item.detalhes?.tipo_registro === "cadastro");
     setSubabaAtiva(item.subaba as any);
     setTitulo(item.titulo);
     setCategoria(item.categoria || "");
@@ -277,8 +335,27 @@ export function FinanceiroPagina() {
       toast.error("Informe um valor válido.");
       return;
     }
+    if (modoCadastroColaborador && titulo.trim().length < 2) {
+      toast.error("Informe o nome completo do colaborador.");
+      return;
+    }
+    if (modoCadastroColaborador) {
+      const cpfNovo = cpfFunc.replace(/\D/g, "");
+      const nomeNovo = titulo.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+      const duplicado = lancamentos.find((item) => {
+        if (item.subaba !== "funcionarios" || item.id === editandoId || item.detalhes?.tipo_registro !== "cadastro") return false;
+        const cpfExistente = (item.detalhes?.cpf ?? "").replace(/\D/g, "");
+        const nomeExistente = item.titulo.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+        return (cpfNovo.length >= 11 && cpfNovo === cpfExistente) || nomeNovo === nomeExistente;
+      });
+      if (duplicado) {
+        toast.error("Já existe um colaborador com esse CPF ou nome nesta empresa. Confira a lista e edite o registro existente para evitar duplicidade.");
+        return;
+      }
+    }
     setBusy(true);
     try {
+      const anterior = editandoId ? lancamentos.find((item) => item.id === editandoId) : undefined;
       const sb = parseFloat(salarioBase) || 0;
       const inssCalc = calcularINSS(sb);
       const fgtsCalc = Math.round(sb * 0.08 * 100) / 100;
@@ -293,13 +370,14 @@ export function FinanceiroPagina() {
         empresa_id: empresa,
         subaba: subabaAtiva === "relatorio_mensal" ? "funcionarios" : subabaAtiva,
         titulo: titulo.trim() || (subabaAtiva === "funcionarios" ? "Colaborador" : "Lançamento"),
-        categoria: categoria.trim() || "Geral",
+        categoria: modoCadastroColaborador ? "Cadastro de colaborador" : categoria.trim() || "Geral",
         descricao: descricao.trim(),
-        valor: liquido,
-        data,
-        status,
+        valor: modoCadastroColaborador ? 0 : liquido,
+        data: modoCadastroColaborador ? admissaoFunc || data : data,
+        status: modoCadastroColaborador ? "pendente" as const : status,
         autex: autex.trim() || null,
         detalhes: subabaAtiva === "funcionarios" ? {
+          ...(anterior?.detalhes ?? {}),
           salario_base: sb,
           inss: inssCalc,
           fgts: fgtsCalc,
@@ -316,7 +394,9 @@ export function FinanceiroPagina() {
           data_nascimento: nascimentoFunc,
           dia_quinzena: diaQuinzena,
           dia_pagamento: diaPagamento,
-          status: "ativo",
+          status: anterior?.detalhes?.status ?? "ativo",
+          tipo_registro: modoCadastroColaborador ? "cadastro" as const : anterior?.detalhes?.tipo_registro ?? "folha" as const,
+          colaborador_id: anterior?.detalhes?.colaborador_id ?? crypto.randomUUID(),
           faltas_injustificadas: faltas,
           desconto_faltas_dsr: descontoFaltasDsr,
         } : {
@@ -333,13 +413,13 @@ export function FinanceiroPagina() {
           .update(payload)
           .eq("id", editandoId);
         if (error) throw error;
-        toast.success("Lançamento atualizado com sucesso!");
+        toast.success(modoCadastroColaborador ? "Cadastro do colaborador atualizado." : "Lançamento atualizado com sucesso!");
       } else {
         const { error } = await supabase
           .from("financeiro_lancamentos" as any)
           .insert(payload);
         if (error) throw error;
-        toast.success("Lançamento cadastrado com sucesso!");
+        toast.success(modoCadastroColaborador ? "Colaborador cadastrado sem gerar pagamento." : "Lançamento cadastrado com sucesso!");
       }
 
       setModalAberto(false);
@@ -397,8 +477,9 @@ export function FinanceiroPagina() {
       const st = l.detalhes?.status || "ativo";
       if (filtroColabStatus !== "todos" && st !== filtroColabStatus) return false;
     }
-    if (filtroStatus !== "todos" && l.status !== filtroStatus) return false;
-    if (mesAno && !l.data.startsWith(mesAno)) return false;
+    const cadastro = l.detalhes?.tipo_registro === "cadastro";
+    if (!cadastro && filtroStatus !== "todos" && l.status !== filtroStatus) return false;
+    if (!cadastro && mesAno && !l.data.startsWith(mesAno)) return false;
     if (busca.trim()) {
       const q = busca.toLowerCase();
       return l.titulo.toLowerCase().includes(q) || l.categoria.toLowerCase().includes(q) || l.descricao.toLowerCase().includes(q);
@@ -406,8 +487,8 @@ export function FinanceiroPagina() {
     return true;
   });
 
-  const totalGeral = filtrados.reduce((acc, l) => acc + Number(l.valor || 0), 0);
-  const colaboradoresAtivos = lancamentos.filter((l) => l.subaba === "funcionarios" && l.detalhes?.status !== "demitido");
+  const totalGeral = filtrados.reduce((acc, l) => acc + (l.detalhes?.tipo_registro === "cadastro" ? 0 : Number(l.valor || 0)), 0);
+  const colaboradoresAtivos = lancamentos.filter((l) => l.subaba === "funcionarios" && l.detalhes?.tipo_registro !== "cadastro" && l.detalhes?.status !== "demitido");
   const folhaTotalAtiva = colaboradoresAtivos.reduce((acc, c) => acc + Number(c.detalhes?.salario_base || c.valor || 0), 0);
 
   // Provisões mensais
@@ -433,7 +514,7 @@ export function FinanceiroPagina() {
             onChange={(e) => setMesAno(e.target.value)}
           />
           <Button onClick={abrirNovo} disabled={somenteLeitura} className="bg-green-600 hover:bg-green-700 text-white font-semibold">
-            <Plus className="size-4 mr-1.5" /> Novo Lançamento
+            <Plus className="size-4 mr-1.5" /> {subabaAtiva === "funcionarios" ? "Novo lançamento de folha" : "Novo Lançamento"}
           </Button>
         </div>
       </div>
@@ -498,6 +579,9 @@ export function FinanceiroPagina() {
             <option value="pago">Pagos</option>
           </select>
         </div>
+        {subabaAtiva === "funcionarios" && <Button onClick={abrirCadastroColaborador} disabled={somenteLeitura} className="min-h-10">
+          <Plus className="size-4 mr-1.5" /> Cadastrar colaborador
+        </Button>}
         <div className="text-right text-sm font-semibold">
           Total Filtrado: <span className="text-primary text-base">R$ {totalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
         </div>
@@ -549,13 +633,14 @@ export function FinanceiroPagina() {
             const isColab = item.subaba === "funcionarios";
             const det = item.detalhes || {};
             const isDemitido = det.status === "demitido";
+            const isCadastro = det.tipo_registro === "cadastro";
             return (
               <div key={item.id} className={`p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 ${isDemitido ? "opacity-60 bg-muted/30" : ""}`}>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-base">{item.titulo}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded uppercase font-semibold ${item.status === "pago" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
-                      {item.status}
+                    <span className={`text-xs px-2 py-0.5 rounded uppercase font-semibold ${isCadastro ? "bg-blue-100 text-blue-800" : item.status === "pago" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                      {isCadastro ? "Cadastro" : item.status}
                     </span>
                     {isDemitido && <span className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive font-semibold">Demitido</span>}
                   </div>
@@ -570,16 +655,16 @@ export function FinanceiroPagina() {
 
                 <div className="flex items-center gap-4 justify-between md:justify-end">
                   <div className="text-right">
-                    <div className="font-display text-xl font-bold text-primary">R$ {Number(item.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>
-                    {isColab && det.salario_base && <div className="text-xs text-muted-foreground">Base: R$ {Number(det.salario_base).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>}
+                    {isCadastro ? <div className="text-sm font-semibold text-muted-foreground">Perfil cadastral</div> : <div className="font-display text-xl font-bold text-primary">R$ {Number(item.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>}
+                    {isColab && !isCadastro && det.salario_base && <div className="text-xs text-muted-foreground">Base: R$ {Number(det.salario_base).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>}
                   </div>
 
                   <div className="flex items-center gap-1">
                     {isColab && !isDemitido && (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => { setFuncionarioRecibo(item); setReciboAberto(true); }}>
+                        {!isCadastro && <Button size="sm" variant="outline" onClick={() => { setFuncionarioRecibo(item); setReciboAberto(true); }}>
                           <Printer className="size-4 mr-1" /> Recibo
-                        </Button>
+                        </Button>}
                         <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10" onClick={() => { setFuncionarioDemissao(item); setDataDemissao(new Date().toISOString().split("T")[0]); setDemissaoAberto(true); }}>
                           <UserX className="size-4" />
                         </Button>
@@ -606,14 +691,15 @@ export function FinanceiroPagina() {
       {modalAberto && (
         <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4 overflow-y-auto">
           <div className="bg-background rounded-xl p-6 max-w-lg w-full space-y-4 shadow-xl my-8">
-            <h2 className="text-xl font-bold uppercase">{editandoId ? "Editar Lançamento" : `Novo Lançamento — ${subabaAtiva}`}</h2>
+            <h2 className="text-xl font-bold uppercase">{modoCadastroColaborador ? (editandoId ? "Editar colaborador" : "Cadastrar colaborador") : editandoId ? "Editar Lançamento" : `Novo Lançamento — ${subabaAtiva}`}</h2>
+            {modoCadastroColaborador && <p className="text-sm text-muted-foreground">Dados cadastrais não geram pagamento nem alteram o total da folha.</p>}
             <form onSubmit={salvar} className="space-y-4">
-              <div className="space-y-1">
+              {!modoCadastroColaborador && <div className="space-y-1">
                 <Label>Título / Nome</Label>
                 <Input aria-label="Título ou Nome" value={titulo} onChange={(e) => setTitulo(e.target.value)} required placeholder="Ex.: Salário João da Silva / Compra Diesel" />
-              </div>
+              </div>}
 
-              <div className="grid grid-cols-2 gap-2">
+              {!modoCadastroColaborador && <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label>Categoria</Label>
                   <Input aria-label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: Salário / Manutenção" />
@@ -622,11 +708,12 @@ export function FinanceiroPagina() {
                   <Label>Data</Label>
                   <Input aria-label="Data do lançamento" type="date" value={data} onChange={(e) => setData(e.target.value)} required />
                 </div>
-              </div>
+              </div>}
 
               {subabaAtiva === "funcionarios" && (
                 <div className="space-y-3 border-t pt-3">
-                  <h3 className="font-semibold text-sm">Dados do Colaborador & Salário</h3>
+                  <h3 className="font-semibold text-sm">Dados do colaborador</h3>
+                  {modoCadastroColaborador && <div className="space-y-1"><Label>Nome completo</Label><Input aria-label="Nome completo do colaborador" autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} required maxLength={160} placeholder="Nome completo" /></div>}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label>Cargo / Função</Label>
@@ -648,12 +735,16 @@ export function FinanceiroPagina() {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label>CPF</Label>
-                      <Input aria-label="CPF do colaborador" value={cpfFunc} onChange={(e) => setCpfFunc(e.target.value)} placeholder="000.000.000-00" />
+                      <Input aria-label="CPF do colaborador" value={cpfFunc} onChange={(e) => setCpfFunc(e.target.value.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2"))} inputMode="numeric" maxLength={14} placeholder="000.000.000-00" />
                     </div>
                     <div className="space-y-1">
                       <Label>Chave PIX</Label>
                       <Input aria-label="Chave PIX" value={pixFunc} onChange={(e) => setPixFunc(e.target.value)} placeholder="CPF, e-mail ou telefone" />
                     </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>E-mail</Label><Input aria-label="E-mail do colaborador" type="email" value={emailFunc} onChange={(e) => setEmailFunc(e.target.value)} placeholder="nome@exemplo.com" /></div>
+                    <div className="space-y-1"><Label>Nascimento</Label><Input aria-label="Data de nascimento" type="date" value={nascimentoFunc} onChange={(e) => setNascimentoFunc(e.target.value)} /></div>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-1">
@@ -668,6 +759,11 @@ export function FinanceiroPagina() {
                       <Label>Admissão</Label>
                       <Input aria-label="Data de admissão" type="date" value={admissaoFunc} onChange={(e) => setAdmissaoFunc(e.target.value)} />
                     </div>
+                  </div>
+                  <h3 className="border-t pt-3 font-semibold text-sm">Salário e pagamento</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>Pagamento da quinzena (dia)</Label><Input aria-label="Dia do pagamento da quinzena" type="number" min="1" max="31" value={diaQuinzena} onChange={(e) => setDiaQuinzena(e.target.value)} /></div>
+                    <div className="space-y-1"><Label>Pagamento mensal (dia)</Label><Input aria-label="Dia do pagamento mensal" type="number" min="1" max="31" value={diaPagamento} onChange={(e) => setDiaPagamento(e.target.value)} /></div>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-1">
@@ -706,12 +802,12 @@ export function FinanceiroPagina() {
                 </div>
               )}
 
-              <div className="space-y-1">
+              {!modoCadastroColaborador && <div className="space-y-1">
                 <Label>Valor Total (R$)</Label>
                 <Input aria-label="Valor total em reais" type="number" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} required placeholder="0.00" />
-              </div>
+              </div>}
 
-              <div className="grid grid-cols-2 gap-2">
+              {!modoCadastroColaborador && <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label>Status</Label>
                   <select aria-label="Status do lançamento" className="h-10 w-full rounded-md border px-3 text-sm bg-background" value={status} onChange={(e) => setStatus(e.target.value as any)}>
@@ -723,7 +819,7 @@ export function FinanceiroPagina() {
                   <Label>AUTEX / Fazenda (Opcional)</Label>
                   <Input aria-label="AUTEX ou Fazenda opcional" value={autex} onChange={(e) => setAutex(e.target.value)} placeholder="Nº da AUTEX" />
                 </div>
-              </div>
+              </div>}
 
               <div className="space-y-1">
                 <Label>Descrição / Observações</Label>
@@ -732,7 +828,7 @@ export function FinanceiroPagina() {
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setModalAberto(false)}>Cancelar</Button>
-                <Button type="submit" disabled={busy || somenteLeitura}>{busy ? "Salvando…" : "Salvar Lançamento"}</Button>
+                <Button type="submit" disabled={busy || somenteLeitura}>{busy ? "Salvando…" : modoCadastroColaborador ? "Salvar colaborador" : "Salvar Lançamento"}</Button>
               </div>
             </form>
           </div>

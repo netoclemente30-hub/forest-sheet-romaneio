@@ -12,6 +12,7 @@ export type ColaboradorLocal = {
   equipe: string | null;
   observacoes: string | null;
   ativo: boolean;
+  origem?: "financeiro" | "presenca";
   criadoEm: string;
   atualizadoEm: string;
 };
@@ -57,6 +58,27 @@ function transacionar<T>(store: Store, mode: IDBTransactionMode, executar: (s: I
 
 export const guardarPresencaLocal = (registro: PresencaLocal) => transacionar("presencas", "readwrite", (s) => s.put(registro));
 export const guardarColaboradorLocal = (registro: ColaboradorLocal) => transacionar("colaboradores", "readwrite", (s) => s.put(registro));
+export async function sincronizarColaboradoresFinanceiros(empresaId: string, registros: ColaboradorLocal[]) {
+  const db = await abrir();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("colaboradores", "readwrite");
+    const store = tx.objectStore("colaboradores");
+    const requisicao = store.getAll();
+    requisicao.onsuccess = () => {
+      const recebidos = new Set(registros.map((r) => r.id));
+      const agora = new Date().toISOString();
+      for (const anterior of requisicao.result as ColaboradorLocal[]) {
+        if (anterior.empresaId === empresaId && anterior.origem === "financeiro" && !recebidos.has(anterior.id)) {
+          store.put({ ...anterior, ativo: false, atualizadoEm: agora });
+        }
+      }
+      for (const registro of registros) store.put({ ...registro, empresaId, origem: "financeiro" });
+    };
+    requisicao.onerror = () => reject(requisicao.error ?? new Error("Não foi possível sincronizar os colaboradores locais."));
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Não foi possível sincronizar os colaboradores locais."));
+  }).finally(() => db.close());
+}
 export const listarColaboradoresLocais = async (empresaId: string) =>
   (await transacionar<ColaboradorLocal[]>("colaboradores", "readonly", (s) => s.getAll()))
     .filter((p) => p.empresaId === empresaId)

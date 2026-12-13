@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { pode } from "@/lib/funcoes";
-import { guardarColaboradorLocal, guardarPresencaLocal, listarColaboradoresLocais, listarPresencasLocais, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
+import { guardarColaboradorLocal, guardarPresencaLocal, listarColaboradoresLocais, listarPresencasLocais, sincronizarColaboradoresFinanceiros, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/presenca")({
@@ -23,6 +23,15 @@ const hojeLocal = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+const equipeSemDuplicatas = (registros: ColaboradorLocal[]) => {
+  const porNome = new Map<string, ColaboradorLocal>();
+  for (const registro of registros) {
+    const chave = registro.nome.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    const atual = porNome.get(chave);
+    if (!atual || (registro.origem === "financeiro" && atual.origem !== "financeiro")) porNome.set(chave, registro);
+  }
+  return [...porNome.values()].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, "pt-BR"));
+};
 
 function PresencaPage() {
   const { session, empresaId, papel } = useAuth();
@@ -34,6 +43,7 @@ function PresencaPage() {
   const [funcionario, setFuncionario] = useState("");
   const [colaboradorSelecionado, setColaboradorSelecionado] = useState("");
   const [colaboradores, setColaboradores] = useState<ColaboradorLocal[]>([]);
+  const [avisoEquipe, setAvisoEquipe] = useState("");
   const [fichaAberta, setFichaAberta] = useState(false);
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [fichaNome, setFichaNome] = useState("");
@@ -49,7 +59,50 @@ function PresencaPage() {
 
   const atualizarColaboradores = useCallback(async () => {
     if (!empresa) { setColaboradores([]); return; }
-    setColaboradores(await listarColaboradoresLocais(empresa));
+    let locais = await listarColaboradoresLocais(empresa);
+    setColaboradores(equipeSemDuplicatas(locais));
+    if (typeof navigator === "undefined" || !navigator.onLine) {
+      setAvisoEquipe(locais.some((c) => c.origem === "financeiro") ? "Sem conexão: usando a equipe Financeira salva neste aparelho." : "Sem conexão: usando fichas salvas neste aparelho.");
+      return;
+    }
+    try {
+      // Somente os campos de identificação chegam à tela de presença; detalhes com CPF, PIX e salário não são selecionados.
+      const { data: dados, error } = await supabase.from("financeiro_lancamentos" as any)
+        .select("id,titulo,criado_em,cargo:detalhes->>cargo,status_colaborador:detalhes->>status,tipo_registro:detalhes->>tipo_registro,colaborador_id:detalhes->>colaborador_id")
+        .eq("empresa_id", empresa)
+        .eq("subaba", "funcionarios")
+        .order("data", { ascending: false });
+      if (error) throw error;
+      const porPessoa = new Map<string, ColaboradorLocal>();
+      const perfisCadastro = new Set<string>();
+      for (const row of (dados ?? []) as Array<Record<string, unknown>>) {
+        const nome = String(row.titulo ?? "").trim();
+        if (nome.length < 2) continue;
+        const chaveNome = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+        const idFinanceiro = String(row.colaborador_id ?? "").trim();
+        const id = `financeiro:${idFinanceiro || chaveNome}`;
+        const chave = idFinanceiro || chaveNome;
+        const candidato: ColaboradorLocal = {
+          id, empresaId: empresa, nome, funcao: String(row.cargo ?? "Colaborador"),
+          equipe: null, observacoes: null, ativo: row.status_colaborador !== "demitido",
+          origem: "financeiro", criadoEm: String(row.criado_em ?? new Date().toISOString()),
+          atualizadoEm: String(row.criado_em ?? new Date().toISOString()),
+        };
+        const anterior = porPessoa.get(chave);
+        const cadastro = row.tipo_registro === "cadastro";
+        if (!anterior || (cadastro && !perfisCadastro.has(chave))) {
+          porPessoa.set(chave, candidato);
+          if (cadastro) perfisCadastro.add(chave);
+        }
+      }
+      await sincronizarColaboradoresFinanceiros(empresa, [...porPessoa.values()]);
+      locais = await listarColaboradoresLocais(empresa);
+      setColaboradores(equipeSemDuplicatas(locais));
+      setAvisoEquipe("");
+    } catch (error) {
+      setAvisoEquipe("A lista Financeira não está disponível por permissão ou conexão. Usando os nomes salvos neste aparelho; mantenha o registro manual se necessário.");
+      console.warn("Lista mínima de colaboradores da Financeira indisponível na Presença.", error);
+    }
   }, [empresa]);
 
   useEffect(() => { void atualizarColaboradores().catch(() => toast.error("Não foi possível carregar as fichas locais.")); }, [atualizarColaboradores]);
@@ -132,6 +185,7 @@ function PresencaPage() {
       const registro: ColaboradorLocal = {
         id: fichaId ?? crypto.randomUUID(), empresaId: empresa, nome, funcao,
         equipe: fichaEquipe.trim() || null, observacoes: fichaObservacoes.trim() || null,
+        origem: "presenca",
         ativo: anterior?.ativo ?? true, criadoEm: anterior?.criadoEm ?? new Date().toISOString(),
         atualizadoEm: new Date().toISOString(),
       };
@@ -180,6 +234,7 @@ function PresencaPage() {
   return <main className="mx-auto min-h-screen max-w-xl space-y-5 p-4 pb-24">
     <header><h1 className="text-2xl font-bold">Presença diária</h1><p className="text-sm text-muted-foreground">Registro dos turnos das 08h e 14h · {online ? "online" : "offline"}</p></header>
     {!empresa && <p role="alert" className="rounded border p-3 text-sm">Empresa ativa indisponível neste aparelho.</p>}
+    {avisoEquipe && <p role="status" className="rounded border p-3 text-xs text-muted-foreground">{avisoEquipe}</p>}
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <label className="block text-sm font-medium">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
       <div className="space-y-2">
@@ -205,11 +260,11 @@ function PresencaPage() {
       <Button type="button" className="h-12 w-full" disabled={!empresa || salvando} onClick={() => void registrar()}>{salvando ? "Salvando…" : `Registrar ${turno}`}</Button>
     </section>
     <section className="space-y-3 rounded-xl border bg-card p-4" aria-label="Fichas de colaboradores">
-      <div><h2 className="font-semibold">Equipe desta empresa</h2><p className="text-xs text-muted-foreground">Fichas offline por empresa, guardadas somente neste aparelho.</p></div>
+      <div><h2 className="font-semibold">Equipe desta empresa</h2><p className="text-xs text-muted-foreground">A lista mostra apenas nome e função; fichas Financeiras ficam em cache offline por empresa.</p></div>
       {colaboradores.length ? <div className="divide-y">{colaboradores.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3">
-        <div className="min-w-0 flex-1"><p className="font-medium">{c.nome} <span className="text-xs text-muted-foreground">{c.ativo ? "· Ativo" : "· Inativo"}</span></p><p className="text-sm text-muted-foreground">{c.funcao}{c.equipe ? ` · ${c.equipe}` : ""}</p>{c.observacoes && <p className="text-xs text-muted-foreground">{c.observacoes}</p>}</div>
-        <Button type="button" size="sm" variant="outline" onClick={() => abrirFicha(c)}>Editar</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => void alternarAtivo(c)}>{c.ativo ? "Inativar" : "Reativar"}</Button>
+        <div className="min-w-0 flex-1"><p className="font-medium">{c.nome} <span className="text-xs text-muted-foreground">{c.ativo ? "· Ativo" : "· Inativo"}</span></p><p className="text-sm text-muted-foreground">{c.funcao}</p></div>
+        {c.origem !== "financeiro" && <><Button type="button" size="sm" variant="outline" onClick={() => abrirFicha(c)}>Editar ficha local</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => void alternarAtivo(c)}>{c.ativo ? "Inativar" : "Reativar"}</Button></>}
       </div>)}</div> : <p className="text-sm text-muted-foreground">Nenhuma ficha cadastrada nesta empresa.</p>}
     </section>
     <section aria-label="Registros do dia" className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Chamada de {data}</h2><div className="mt-2 divide-y">{(["08h", "14h"] as const).map((h) => <div key={h} className="py-3"><h3 className="font-medium">{h}</h3>{doDia.filter((p) => p.turno === h).length ? doDia.filter((p) => p.turno === h).map((p) => <div key={p.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{p.funcionarioNome}</span><span>{STATUS.find((s) => s.valor === p.status)?.label}{p.justificativa ? ` · ${p.justificativa}` : ""}</span><span className="text-muted-foreground">{p.sincronizadaEm ? "sincronizada" : "somente neste aparelho"}</span></div>) : <p className="py-2 text-sm text-muted-foreground">Nenhuma presença registrada</p>}</div>)}</div></section>
