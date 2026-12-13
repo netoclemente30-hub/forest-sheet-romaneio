@@ -1,6 +1,6 @@
 import { LogoGestor } from "@/components/LogoGestor";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
-import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse, DollarSign } from "lucide-react";
+import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse, DollarSign, CalendarCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "./ui/input";
 import { registrarLogin } from "@/lib/registro";
@@ -52,7 +52,7 @@ const navBase = (papel: Papel) => {
   if (papel === "cortador" || papel === "tratorista") return [mapa, { to: "/base" as const, label: "Base", icon: TreePine }, { to: "/explanadas" as const, label: "Explanadas", icon: Warehouse }];
   if (papel === "romaneador") return [toras, patios, carga, mapa, { to: "/base" as const, label: "Base", icon: TreePine }];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
-  if (papel === "gerente_patio") return [serraria, relatorios, financeiro];
+  if (papel === "gerente_patio") return [serraria, { to: "/presenca" as const, label: "Presença", icon: CalendarCheck }, relatorios];
   return [inicio];
 };
 
@@ -69,7 +69,7 @@ export function AppShell() {
 
 function OperationalAppShell() {
   const installation = useInstallApp();
-  const { session, loading, isSuperAdmin, papel: papelReal, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
+  const { session, loading, isSuperAdmin, isAdmin, papel: papelReal, empresaId, permissoesCarregando, estadoPermissoes } = useAuth();
   const [modoSimulacao, setModoSimulacao] = useState<"real" | "simulacao">("real");
   const [simulacaoPapel, setSimulacaoPapel] = useState<string>("admin_empresa");
   const ehNeto = session?.user?.email?.toLowerCase() === "netoclemente30@gmail.com";
@@ -131,7 +131,7 @@ function OperationalAppShell() {
   }
   const empresas = useQuery({
     queryKey: chaveEmpresasMenu(session?.user.id),
-    enabled: Boolean(session) && (isSuperAdmin || ehNeto),
+    enabled: Boolean(session) && (isSuperAdmin || ehNeto || isAdmin),
     networkMode: "always",
     queryFn: () => comCache("empresas-menu", async () => {
       if (Capacitor.isNativePlatform() || import.meta.env.MODE === "android") {
@@ -159,7 +159,7 @@ function OperationalAppShell() {
       <header className="no-print bg-forest text-forest-foreground px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
         <div className="flex min-w-0 items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2"><LogoGestor /><span className="font-display text-xl font-bold uppercase">Gestor Florestal</span></div>
-          {(isSuperAdmin || ehNeto) && (
+          {(isSuperAdmin || ehNeto || isAdmin) && (
             <div className={`flex items-center gap-2 bg-forest/90 px-2 py-1 rounded-md border ${modoSimulacao === "simulacao" ? "border-amber-400 bg-amber-500/10" : "border-primary-foreground/30"}`}>
               <Building2 className="size-4 shrink-0 opacity-80" />
               <select

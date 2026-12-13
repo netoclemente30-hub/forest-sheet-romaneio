@@ -72,11 +72,14 @@ export function papelDoUsuario(
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (papel === "superadmin" || papel === "admin_empresa" || papel === "gerente_escritorio") return true;
   if (pathname === "/ajuda") return true;
-  if (pathname === "/financeiro") {
+  if (pathname === "/financeiro" || pathname.startsWith("/financeiro/")) {
+    return false; // Gerente de pátio e demais cargos sem acesso ao financeiro geral
+  }
+  if (pathname === "/presenca" || pathname.startsWith("/presenca/")) {
     return papel === "gerente_patio";
   }
   if (pathname === "/") return papel === "romaneador" || papel === "gerente_patio";
-  if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador" || pode(papel, "mapa_ver");
+  if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador" || papel === "engenheiro" || pode(papel, "mapa_ver");
   if (pathname === "/base" || pathname.startsWith("/base/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador";
   if (pathname === "/explanadas" || pathname.startsWith("/explanadas/")) return papel === "cortador" || papel === "tratorista" || papel === "romaneador" || pode(papel, "patios_criar");
   if (pathname === "/toras" || pathname.startsWith("/toras/")) return papel === "romaneador";
@@ -85,10 +88,10 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/serraria" || pathname.startsWith("/serraria/") ||
       pathname === "/saldo") return papel === "gerente_patio" || pode(papel, "serraria_ver");
   if (pathname === "/entrada") return papel === "gerente_patio" || pode(papel, "serraria_operar");
-  if (pathname === "/relatorios") return papel === "gerente_patio" || pode(papel, "relatorios");
+  if (pathname === "/relatorios") return papel === "gerente_patio" || papel === "engenheiro" || pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
-  if (pathname === "/fiscal") return false;
-  if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
+  if (pathname === "/fiscal") return papel === "engenheiro" || pode(papel, "informacoes_ver");
+  if (pathname === "/engenheiro") return papel === "engenheiro" || pode(papel, "engenheiro_acessar");
   if (pathname === "/importar" || pathname === "/usuarios") return false;
   return false;
 }
