@@ -4,6 +4,17 @@ export type PresencaLocal = {
   turno: "08h" | "14h"; status: PresencaStatus; justificativa: string | null;
   criadoEm: string; sincronizadaEm: string | null;
 };
+export type ColaboradorLocal = {
+  id: string;
+  empresaId: string;
+  nome: string;
+  funcao: string;
+  equipe: string | null;
+  observacoes: string | null;
+  ativo: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+};
 export type FotoGeorreferenciada = {
   id: string; empresaId: string; autex: string; rastroId: string;
   blob: Blob; nome: string; mimeType: string; lat: number; lng: number;
@@ -14,14 +25,14 @@ export type FotoGeorreferenciada = {
 };
 
 const DB = "gestor-florestal-campo-v1";
-type Store = "presencas" | "fotos" | "tiles";
+type Store = "presencas" | "fotos" | "tiles" | "colaboradores";
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB não está disponível neste aparelho."));
-    const req = indexedDB.open(DB, 1);
+    const req = indexedDB.open(DB, 2);
     req.onupgradeneeded = () => {
-      for (const nome of ["presencas", "fotos", "tiles"]) {
+      for (const nome of ["presencas", "fotos", "tiles", "colaboradores"]) {
         if (!req.result.objectStoreNames.contains(nome)) req.result.createObjectStore(nome, { keyPath: "id" });
       }
     };
@@ -45,6 +56,11 @@ function transacionar<T>(store: Store, mode: IDBTransactionMode, executar: (s: I
 }
 
 export const guardarPresencaLocal = (registro: PresencaLocal) => transacionar("presencas", "readwrite", (s) => s.put(registro));
+export const guardarColaboradorLocal = (registro: ColaboradorLocal) => transacionar("colaboradores", "readwrite", (s) => s.put(registro));
+export const listarColaboradoresLocais = async (empresaId: string) =>
+  (await transacionar<ColaboradorLocal[]>("colaboradores", "readonly", (s) => s.getAll()))
+    .filter((p) => p.empresaId === empresaId)
+    .sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, "pt-BR"));
 export const listarPresencasLocais = async (empresaId: string, funcionarioId: string) =>
   (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll()))
     .filter((p) => p.empresaId === empresaId && p.funcionarioId === funcionarioId)

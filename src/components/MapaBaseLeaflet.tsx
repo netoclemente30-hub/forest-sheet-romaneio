@@ -13,9 +13,10 @@ const CAMADAS: Record<MapaBase, { nome: string; url: string; maxZoom: number; at
   limpo: { nome: "Mapa Base Limpo", url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", maxZoom: 19, atribuicao: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>', subdomains: "abc" },
 };
 
-export function MapaBaseLeaflet({ arvores, rastros, atual, alvo, empresa, autex, onArvore, telaCheia = false, acompanharAtual = false }: {
+export function MapaBaseLeaflet({ arvores, rastros, atual, alvo, empresa, autex, onArvore, telaCheia = false, acompanharAtual = false, onBaixarOffline, baixandoOffline = false }: {
   arvores: Arvore[]; rastros: PontoRastro[]; atual: Coordenada | null; alvo: Arvore | null;
   empresa: string; autex: string; onArvore: (arvore: Arvore) => void; telaCheia?: boolean; acompanharAtual?: boolean;
+  onBaixarOffline?: () => void; baixandoOffline?: boolean;
 }) {
   const elemento = useRef<HTMLDivElement>(null);
   const mapa = useRef<import("leaflet").Map | null>(null);
@@ -88,7 +89,7 @@ export function MapaBaseLeaflet({ arvores, rastros, atual, alvo, empresa, autex,
         {(Object.keys(CAMADAS) as MapaBase[]).map((key) => <option key={key} value={key}>{CAMADAS[key].nome}</option>)}
       </select>
       <Button type="button" size="icon" variant="outline" aria-label="Centralizar posição GPS" disabled={!atual} onClick={() => atual && mapa.current?.setView([atual.lat, atual.lng], Math.max(15, mapa.current.getZoom()))}><Crosshair className="size-4" /></Button>
-      <Button type="button" size="sm" variant="outline" disabled title="Tiles públicos não autorizam download em lote. Use um GeoPDF/Mapa local licenciado, armazenado neste aparelho." onClick={() => toast.info("Tiles offline indisponíveis para estes provedores. Abra um GeoPDF/Mapa local guardado no aparelho para trabalhar sem internet.")}><Download className="size-4" /> Offline</Button>
+      <Button type="button" size="sm" variant="outline" disabled={!onBaixarOffline || baixandoOffline} title="Salva o GeoPDF desta AUTEX no aparelho. As camadas públicas continuam online." onClick={onBaixarOffline}><Download className="size-4" />{baixandoOffline ? "Salvando…" : "Área offline"}</Button>
     </div>
     <div className="absolute bottom-2 left-2 z-[400] max-w-[calc(100%-1rem)] rounded-md bg-background/90 px-2 py-1 text-[11px] leading-tight text-muted-foreground shadow backdrop-blur">
       Camada base online · {CAMADAS[base].nome}. Sem rede, use Mapa local ou GeoPDF armazenado.

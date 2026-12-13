@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { pode } from "@/lib/funcoes";
-import { guardarPresencaLocal, listarPresencasLocais, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
+import { guardarColaboradorLocal, guardarPresencaLocal, listarColaboradoresLocais, listarPresencasLocais, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/presenca")({
@@ -32,11 +32,27 @@ function PresencaPage() {
   const [data, setData] = useState(hojeLocal);
   const [turno, setTurno] = useState<"08h" | "14h">(new Date().getHours() < 12 ? "08h" : "14h");
   const [funcionario, setFuncionario] = useState("");
+  const [colaboradorSelecionado, setColaboradorSelecionado] = useState("");
+  const [colaboradores, setColaboradores] = useState<ColaboradorLocal[]>([]);
+  const [fichaAberta, setFichaAberta] = useState(false);
+  const [fichaId, setFichaId] = useState<string | null>(null);
+  const [fichaNome, setFichaNome] = useState("");
+  const [fichaFuncao, setFichaFuncao] = useState("");
+  const [fichaEquipe, setFichaEquipe] = useState("");
+  const [fichaObservacoes, setFichaObservacoes] = useState("");
+  const [salvandoFicha, setSalvandoFicha] = useState(false);
   const [status, setStatus] = useState<PresencaStatus>("presente");
   const [justificativa, setJustificativa] = useState("");
   const [registros, setRegistros] = useState<PresencaLocal[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+
+  const atualizarColaboradores = useCallback(async () => {
+    if (!empresa) { setColaboradores([]); return; }
+    setColaboradores(await listarColaboradoresLocais(empresa));
+  }, [empresa]);
+
+  useEffect(() => { void atualizarColaboradores().catch(() => toast.error("Não foi possível carregar as fichas locais.")); }, [atualizarColaboradores]);
 
   const atualizar = useCallback(async () => {
     if (!empresa || !usuario) { setRegistros([]); return; }
@@ -92,6 +108,51 @@ function PresencaPage() {
   }, [sincronizar]);
 
   const doDia = useMemo(() => registros.filter((p) => p.data === data), [registros, data]);
+
+  function abrirFicha(colaborador?: ColaboradorLocal) {
+    setFichaId(colaborador?.id ?? null);
+    setFichaNome(colaborador?.nome ?? "");
+    setFichaFuncao(colaborador?.funcao ?? "");
+    setFichaEquipe(colaborador?.equipe ?? "");
+    setFichaObservacoes(colaborador?.observacoes ?? "");
+    setFichaAberta(true);
+  }
+
+  async function salvarFicha() {
+    const nome = fichaNome.trim();
+    const funcao = fichaFuncao.trim();
+    if (!empresa || nome.length < 2 || funcao.length < 2 || salvandoFicha) {
+      if (nome.length < 2) toast.error("Informe o nome do colaborador.");
+      else if (funcao.length < 2) toast.error("Informe a função do colaborador.");
+      return;
+    }
+    setSalvandoFicha(true);
+    try {
+      const anterior = fichaId ? colaboradores.find((c) => c.id === fichaId) : undefined;
+      const registro: ColaboradorLocal = {
+        id: fichaId ?? crypto.randomUUID(), empresaId: empresa, nome, funcao,
+        equipe: fichaEquipe.trim() || null, observacoes: fichaObservacoes.trim() || null,
+        ativo: anterior?.ativo ?? true, criadoEm: anterior?.criadoEm ?? new Date().toISOString(),
+        atualizadoEm: new Date().toISOString(),
+      };
+      await guardarColaboradorLocal(registro);
+      await atualizarColaboradores();
+      setColaboradorSelecionado(registro.id);
+      setFuncionario(registro.nome);
+      setFichaAberta(false);
+      toast.success("Ficha salva neste aparelho para a empresa ativa.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível salvar a ficha."); }
+    finally { setSalvandoFicha(false); }
+  }
+
+  async function alternarAtivo(colaborador: ColaboradorLocal) {
+    try {
+      await guardarColaboradorLocal({ ...colaborador, ativo: !colaborador.ativo, atualizadoEm: new Date().toISOString() });
+      if (colaborador.ativo && colaboradorSelecionado === colaborador.id) { setColaboradorSelecionado(""); setFuncionario(""); }
+      await atualizarColaboradores();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a ficha."); }
+  }
+
   async function registrar() {
     if (!empresa || !usuario || !podeRegistrar || salvando || funcionario.trim().length < 2) { if (funcionario.trim().length < 2) toast.error("Informe o nome do funcionário."); return; }
     if (status === "falta_justificada" && !justificativa.trim()) { toast.error("Informe a justificativa da falta."); return; }
@@ -121,12 +182,46 @@ function PresencaPage() {
     {!empresa && <p role="alert" className="rounded border p-3 text-sm">Empresa ativa indisponível neste aparelho.</p>}
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <label className="block text-sm font-medium">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
-      <label className="block text-sm font-medium">Funcionário<input value={funcionario} onChange={(e) => setFuncionario(e.target.value)} maxLength={120} placeholder="Nome do funcionário" className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
+      <div className="space-y-2">
+        <label className="block text-sm font-medium">Colaborador
+          <select aria-label="Colaborador da chamada" value={colaboradorSelecionado} onChange={(e) => {
+            const id = e.target.value;
+            setColaboradorSelecionado(id);
+            setFuncionario(id === "manual" ? "" : colaboradores.find((c) => c.id === id)?.nome ?? "");
+          }} className="mt-1 h-12 w-full rounded-md border bg-background px-3">
+            <option value="">Selecione um colaborador</option>
+            {colaboradores.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome} · {c.funcao}</option>)}
+            <option value="manual">Outro nome (sem ficha)</option>
+          </select>
+        </label>
+        {colaboradorSelecionado === "manual" && <label className="block text-sm font-medium">Nome para esta chamada
+          <input value={funcionario} onChange={(e) => setFuncionario(e.target.value)} maxLength={120} placeholder="Nome do funcionário" className="mt-1 h-12 w-full rounded-md border bg-background px-3" />
+        </label>}
+        <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => abrirFicha()}><span aria-hidden="true">＋</span> Cadastrar colaborador</Button>
+      </div>
       <fieldset><legend className="text-sm font-medium">Chamada</legend><div className="mt-2 grid grid-cols-2 gap-2">{(["08h", "14h"] as const).map((h) => <Button key={h} type="button" variant={turno === h ? "default" : "outline"} className="h-12" aria-pressed={turno === h} onClick={() => setTurno(h)}>{h}</Button>)}</div></fieldset>
       <fieldset><legend className="text-sm font-medium">Situação</legend><div className="mt-2 grid gap-2">{STATUS.map((s) => <Button key={s.valor} type="button" variant={status === s.valor ? "default" : "outline"} className="h-12 justify-start" aria-pressed={status === s.valor} onClick={() => setStatus(s.valor)}>{s.label}</Button>)}</div></fieldset>
       {status === "falta_justificada" && <label className="block text-sm font-medium">Justificativa<textarea value={justificativa} onChange={(e) => setJustificativa(e.target.value)} maxLength={500} required className="mt-1 min-h-24 w-full rounded-md border bg-background p-3" /></label>}
       <Button type="button" className="h-12 w-full" disabled={!empresa || salvando} onClick={() => void registrar()}>{salvando ? "Salvando…" : `Registrar ${turno}`}</Button>
     </section>
+    <section className="space-y-3 rounded-xl border bg-card p-4" aria-label="Fichas de colaboradores">
+      <div><h2 className="font-semibold">Equipe desta empresa</h2><p className="text-xs text-muted-foreground">Fichas offline por empresa, guardadas somente neste aparelho.</p></div>
+      {colaboradores.length ? <div className="divide-y">{colaboradores.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3">
+        <div className="min-w-0 flex-1"><p className="font-medium">{c.nome} <span className="text-xs text-muted-foreground">{c.ativo ? "· Ativo" : "· Inativo"}</span></p><p className="text-sm text-muted-foreground">{c.funcao}{c.equipe ? ` · ${c.equipe}` : ""}</p>{c.observacoes && <p className="text-xs text-muted-foreground">{c.observacoes}</p>}</div>
+        <Button type="button" size="sm" variant="outline" onClick={() => abrirFicha(c)}>Editar</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => void alternarAtivo(c)}>{c.ativo ? "Inativar" : "Reativar"}</Button>
+      </div>)}</div> : <p className="text-sm text-muted-foreground">Nenhuma ficha cadastrada nesta empresa.</p>}
+    </section>
     <section aria-label="Registros do dia" className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Chamada de {data}</h2><div className="mt-2 divide-y">{(["08h", "14h"] as const).map((h) => <div key={h} className="py-3"><h3 className="font-medium">{h}</h3>{doDia.filter((p) => p.turno === h).length ? doDia.filter((p) => p.turno === h).map((p) => <div key={p.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{p.funcionarioNome}</span><span>{STATUS.find((s) => s.valor === p.status)?.label}{p.justificativa ? ` · ${p.justificativa}` : ""}</span><span className="text-muted-foreground">{p.sincronizadaEm ? "sincronizada" : "somente neste aparelho"}</span></div>) : <p className="py-2 text-sm text-muted-foreground">Nenhuma presença registrada</p>}</div>)}</div></section>
+    {fichaAberta && <div role="dialog" aria-modal="true" aria-labelledby="titulo-ficha-colaborador" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3">
+      <section className="w-full max-w-lg space-y-4 rounded-xl border bg-card p-4 shadow-xl">
+        <header><h2 id="titulo-ficha-colaborador" className="text-lg font-bold">{fichaId ? "Editar ficha do colaborador" : "Cadastrar colaborador"}</h2><p className="text-sm text-muted-foreground">Dados da equipe da empresa ativa; ficam disponíveis offline neste aparelho.</p></header>
+        <label className="block text-sm font-medium">Nome completo<input autoFocus value={fichaNome} onChange={(e) => setFichaNome(e.target.value)} maxLength={120} className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
+        <label className="block text-sm font-medium">Função<input value={fichaFuncao} onChange={(e) => setFichaFuncao(e.target.value)} maxLength={80} placeholder="Ex.: operador de motosserra" className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
+        <label className="block text-sm font-medium">Equipe / frente de trabalho <span className="font-normal text-muted-foreground">(opcional)</span><input value={fichaEquipe} onChange={(e) => setFichaEquipe(e.target.value)} maxLength={100} className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>
+        <label className="block text-sm font-medium">Observações <span className="font-normal text-muted-foreground">(opcional)</span><textarea value={fichaObservacoes} onChange={(e) => setFichaObservacoes(e.target.value)} maxLength={500} className="mt-1 min-h-20 w-full rounded-md border bg-background p-3" /></label>
+        <div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" className="min-h-11" disabled={salvandoFicha} onClick={() => setFichaAberta(false)}>Cancelar</Button><Button type="button" className="min-h-11" disabled={salvandoFicha} onClick={() => void salvarFicha()}>{salvandoFicha ? "Salvando…" : "Salvar ficha"}</Button></div>
+      </section>
+    </div>}
   </main>;
 }

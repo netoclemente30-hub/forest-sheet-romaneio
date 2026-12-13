@@ -51,7 +51,11 @@ const navBase = (papel: Papel) => {
   if (papel === "romaneador") return [{ to: "/base" as const, label: "Manejo", icon: TreePine }, toras, patios, carga, mapa];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
   if (papel === "gerente_patio") return [serraria, presenca, relatorios];
-  if (papel === "gerente_escritorio") return [...nav, financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros];
+  if (papel === "gerente_escritorio") return [
+    ...nav, mapa, toras, patios, carga,
+    { to: "/historico" as const, label: "Cargas", icon: Truck },
+    financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, presenca, registros,
+  ];
   return [inicio];
 };
 
@@ -137,7 +141,6 @@ function OperationalAppShell() {
   if (!isSuperAdmin && (situacao.data?.status === "inativa" || situacao.data?.status === "pendente")) return <EmpresaInativa pendente={situacao.data.status === "pendente"} sair={sair} />;
   const items = navPorPapel(papel);
   const acessoPermitido = rotaPermitida(papel, pathname);
-  const somenteLeitura = papel === "gerente_escritorio";
   const abasManejo = MANEJO.filter((m) => rotaPermitida(papel, m.to));
   return (
     <div className="min-h-screen pb-24">
@@ -238,9 +241,6 @@ function OperationalAppShell() {
         )}
         {!isSuperAdmin && situacao.data?.status === "demonstracao" && <AvisoDemonstracao s={situacao.data} />}
         <div className="mb-3 text-xs text-muted-foreground">Função: <strong>{papel === "sem_funcao" && estadoPermissoes !== "validado" ? "Aguardando validação" : nomePapel(papel)}</strong></div>
-        {somenteLeitura && <p role="status" className="mb-3 rounded-md border p-2 text-sm">
-          Modo consulta: você pode visualizar informações, registros e gerar relatórios, mas não alterar lançamentos nem reverter operações. O módulo Fiscal está liberado.
-        </p>}
         {papel === "sem_funcao" ? (
           <div role="alert" className="rounded-xl border p-4 text-sm">
             {estadoPermissoes === "validado" ? "Sua conta ainda não tem uma função atribuída. Solicite ao administrador da empresa que defina seu cargo." : "Não foi possível validar seu acesso e não há permissões confirmadas neste aparelho. Conecte-se à internet para validar sua conta."}

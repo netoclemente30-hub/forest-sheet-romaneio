@@ -42,7 +42,9 @@ const ACESSOS: Record<Papel, readonly Permissao[]> = {
   motorista: ["carga_criar","nfe_txt","toras_ver"],
   gerente_patio: ["serraria_ver","serraria_operar","toras_ver","relatorios"],
   gerente_escritorio: [
-    "mapa_ver","toras_ver","serraria_ver","relatorios","registros_ver","informacoes_ver",
+    "mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","toras_ver","toras_lancar","patios_criar",
+    "carga_criar","nfe_txt","serraria_ver","serraria_operar","relatorios","registros_ver","registros_reverter",
+    "manejo_administrar","base_importar","informacoes_ver","engenheiro_acessar",
   ],
   engenheiro: ["engenheiro_acessar"],
   sem_funcao: [],
@@ -67,6 +69,7 @@ export function papelDoUsuario(
 
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (papel === "superadmin" || papel === "admin_empresa") return true;
+  if (papel === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
   if (pathname === "/ajuda") return true;
   if (pathname === "/") return papel === "gerente_escritorio";
   if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");

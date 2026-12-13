@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, Crosshair, Expand, MapPin, Navigation, Play, Square, TreePine, Tractor, Download, Search, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, Camera, Crosshair, Expand, MapPin, Navigation, Pause, Play, Square, TreePine, Tractor, Download, Search, Wifi, WifiOff } from "lucide-react";
 import { arvoresQuery, torasQuery, rastrosQuery, type Arvore } from "@/lib/data";
 import { ArrastoArvore } from "@/components/ArrastoArvore";
 import { arrastosArvoresQuery } from "@/lib/arrasto-arvore";
@@ -48,6 +48,7 @@ import { salvarArquivo } from "@/lib/arquivo";
 import { guardarFotoLocal, listarFotosAutex, type FotoGeorreferenciada } from "@/lib/campo-local";
 import { gerarKmzComFotos, gerarZipFotosExif } from "@/lib/exportacao-fotos";
 import { listarExplanadas } from "@/lib/explanadas";
+import { baixarMapaPdf, mapaPdfQuery } from "@/lib/mapa-pdf";
 
 function textoErroGps(codigo: number): string {
   if (codigo === 1) return "Permita o acesso à localização do aparelho para usar o mapa";
@@ -63,6 +64,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const podeRastrear = pode(papel, "mapa_rastrear");
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const rastros = useQuery({ ...rastrosQuery(autex), enabled: !!autex });
+  const mapaPdf = useQuery({ ...mapaPdfQuery(autex), enabled: !!autex });
   const explanadas = useQuery({ queryKey: ["explanadas", empresa, autex], queryFn: () => listarExplanadas(empresa ?? "", autex), enabled: !!empresa && !!autex });
   const toras = useQuery(torasQuery);
   const pendentes = useFilaOffline();
@@ -91,6 +93,8 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const [capturando, setCapturando] = useState(false);
   const [fotosRastro, setFotosRastro] = useState<FotoGeorreferenciada[]>([]);
   const inputFoto = useRef<HTMLInputElement>(null);
+  const fotoPendente = useRef<{ coordenada: Coordenada; rastroId: string } | null>(null);
+  const [baixandoMapaOffline, setBaixandoMapaOffline] = useState(false);
   const [raio, setRaio] = useState(50);
   const [telaCheia, setTelaCheia] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
@@ -249,6 +253,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   }, [pontosDaEmpresa, projecao]);
 
   function iniciarRastreio() {
+    if (encerrado) { toast.error("O manejo desta AUTEX está encerrado."); return; }
     if (!podeRastrear) { toast.error("Seu cargo não pode gravar rastros"); return; }
     if (!empresa) { toast.error("Aguarde carregar a empresa"); return; }
     if (!navigator.geolocation) { toast.error("Este aparelho não oferece GPS pelo navegador"); return; }
@@ -259,27 +264,75 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     setStatusGps("Procurando sinal de GPS…");
   }
 
-  async function capturarFoto(file: File | undefined) {
-    if (!file || !empresa || !sessaoId || !atual || !rastreando) return;
+  function pausarRastreio() {
+    if (!rastreando) return;
+    setRastreando(false);
+    setStatusGps("Rastreio pausado. Os pontos já capturados continuam guardados neste aparelho.");
+    if (empresa && pontosAtivos.length) void guardarRastroAtivo(empresa, autex, pontosAtivos)
+      .catch(() => toast.error("Não foi possível confirmar o salvamento local do rastro pausado."));
+  }
+
+  function retomarRastreio() {
+    if (encerrado || !podeRastrear) return;
+    if (!sessaoId) setSessaoId(crypto.randomUUID());
+    setRastreando(true);
+    setStatusGps("Retomando o rastro e procurando sinal de GPS…");
+  }
+
+  async function capturarFoto(file: File | undefined, posicaoFoto = fotoPendente.current) {
+    const coordenada = posicaoFoto?.coordenada ?? atual;
+    const rastroFoto = posicaoFoto?.rastroId ?? sessaoId;
+    if (!file || !empresa || !rastroFoto || !coordenada) return;
     try {
-      const utm = converterParaUTMSirgas2000(atual);
-      const proximasArvores = arvores.flatMap((a) => a.latitude == null || a.longitude == null ? [] : [{ a, distancia: distanciaMetros(atual, { lat: Number(a.latitude), lng: Number(a.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
-      const proximasExplanadas = (explanadas.data ?? []).flatMap((e) => e.latitude == null || e.longitude == null ? [] : [{ e, distancia: distanciaMetros(atual, { lat: Number(e.latitude), lng: Number(e.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
+      const utm = converterParaUTMSirgas2000(coordenada);
+      const proximasArvores = arvores.flatMap((a) => a.latitude == null || a.longitude == null ? [] : [{ a, distancia: distanciaMetros(coordenada, { lat: Number(a.latitude), lng: Number(a.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
+      const proximasExplanadas = (explanadas.data ?? []).flatMap((e) => e.latitude == null || e.longitude == null ? [] : [{ e, distancia: distanciaMetros(coordenada, { lat: Number(e.latitude), lng: Number(e.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
       const arvore = proximasArvores[0]?.distancia != null && proximasArvores[0].distancia <= 100 ? proximasArvores[0].a : null;
       const explanada = !arvore && proximasExplanadas[0]?.distancia != null && proximasExplanadas[0].distancia <= 100 ? proximasExplanadas[0].e : null;
       const foto: FotoGeorreferenciada = {
-        id: crypto.randomUUID(), empresaId: empresa, autex, rastroId: sessaoId,
+        id: crypto.randomUUID(), empresaId: empresa, autex, rastroId: rastroFoto,
         blob: file, nome: file.name || `foto-${Date.now()}.jpg`, mimeType: file.type || "image/jpeg",
-        lat: atual.lat, lng: atual.lng, utmZona: utm?.zona ?? null, utmHemisferio: utm?.hemisferio ?? null,
-        utmLeste: utm?.leste ?? null, utmNorte: utm?.norte ?? null, precisao: atual.precisao ?? null,
-        capturadaEm: atual.capturado_em ?? new Date().toISOString(), arvoreNumero: arvore?.numero ?? null,
+        lat: coordenada.lat, lng: coordenada.lng, utmZona: utm?.zona ?? null, utmHemisferio: utm?.hemisferio ?? null,
+        utmLeste: utm?.leste ?? null, utmNorte: utm?.norte ?? null, precisao: coordenada.precisao ?? null,
+        capturadaEm: coordenada.capturado_em ?? new Date().toISOString(), arvoreNumero: arvore?.numero ?? null,
         especie: arvore?.nome_vulgar ?? null, explanadaNome: explanada?.nome ?? null,
       };
       await guardarFotoLocal(foto);
       setFotosRastro((anteriores) => [...anteriores, foto].sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm)));
       toast.success("Foto original e coordenadas guardadas neste aparelho.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível guardar a foto."); }
-    finally { if (inputFoto.current) inputFoto.current.value = ""; }
+    finally { fotoPendente.current = null; if (inputFoto.current) inputFoto.current.value = ""; }
+  }
+
+  function iniciarCapturaFoto() {
+    if (!podeRastrear) { toast.error("Seu cargo não pode registrar fotos de campo."); return; }
+    if (!empresa) { toast.error("Aguarde carregar a empresa ativa."); return; }
+    if (!navigator.geolocation) { toast.error("Este aparelho não oferece GPS pelo navegador."); return; }
+    setStatusGps("Capturando uma posição GPS atual para a foto…");
+    navigator.geolocation.getCurrentPosition((p) => {
+      const coordenada: Coordenada = {
+        lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy,
+        capturado_em: new Date(p.timestamp).toISOString(),
+      };
+      const rastroId = rastreando && sessaoId ? sessaoId : crypto.randomUUID();
+      fotoPendente.current = { coordenada, rastroId };
+      setAtual(coordenada);
+      setStatusGps(`GPS pronto para a foto · precisão de ${Math.round(p.coords.accuracy)} m`);
+      inputFoto.current?.click();
+    }, (erro) => toast.error(textoErroGps(erro.code)), { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  }
+
+  async function baixarAreaOffline() {
+    const mapa = mapaPdf.data?.[0];
+    if (!mapa) { toast.info("Esta AUTEX ainda não tem GeoPDF anexado. Anexe o mapa da AUTEX para baixá-lo neste aparelho."); return; }
+    if (!session?.user.id) { toast.error("Entre novamente para salvar o mapa offline neste aparelho."); return; }
+    setBaixandoMapaOffline(true);
+    try {
+      await baixarMapaPdf(mapa, true, session.user.id);
+      setMapaExibido("geopdf");
+      toast.success("GeoPDF da AUTEX salvo neste aparelho para uso offline.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível baixar o mapa desta área."); }
+    finally { setBaixandoMapaOffline(false); }
   }
 
   const exportarKmz = async () => {
@@ -292,13 +345,15 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     catch (error) { toast.error(error instanceof Error ? error.message : "Falha ao gerar ZIP das fotos."); }
   };
 
-  async function encerrarRastreio() {
-    if (!podeRastrear || !empresa || busy) return;
+  async function encerrarRastreio(): Promise<boolean> {
+    if (!podeRastrear || !empresa || busy) return false;
+    const estavaRastreando = rastreando;
     setRastreando(false);
     if (!pontosAtivos.length) {
       await guardarRastroAtivo(empresa, autex, []);
-      toast.error("Nenhum ponto foi capturado; tente novamente em área aberta");
-      return;
+      toast.info("Nenhum ponto para salvar; o rastro vazio foi descartado.");
+      setSessaoId("");
+      return true;
     }
     setBusy(true);
     try {
@@ -310,12 +365,24 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
       setStatusGps(resultado.offline ? "Rastro guardado no aparelho; será enviado quando conectar" : "Rastro salvo e compartilhado com a empresa");
       toast.success(resultado.offline ? "Rastro salvo offline" : "Rastro salvo");
       if (!resultado.offline) await qc.invalidateQueries({ queryKey: rastrosQuery(autex).queryKey });
+      setSessaoId("");
+      return true;
     } catch (error) {
-      setRastreando(true);
+      setRastreando(estavaRastreando);
       toast.error(error instanceof Error ? error.message : "Não foi possível salvar o rastro");
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function iniciarNovoRastreio() {
+    if (encerrado || !podeRastrear) { toast.error("Seu cargo não pode iniciar um rastro nesta AUTEX."); return; }
+    if (pontosAtivos.length) {
+      if (!window.confirm("Salvar o rastro atual antes de iniciar um novo?")) return;
+      if (!await encerrarRastreio()) return;
+    }
+    iniciarRastreio();
   }
 
   function abrirArvore(a: Arvore, posicao?: Coordenada) {
@@ -423,8 +490,20 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
             <Expand className="size-4" /> Modo Campo
           </Button>
         </div>
-        <div className="flex gap-2"><Button type="button" size="sm" variant={mapaExibido === "gps" ? "default" : "outline"} onClick={() => setMapaExibido("gps")}>Mapa local</Button><Button type="button" size="sm" variant={mapaExibido === "base" ? "default" : "outline"} onClick={() => setMapaExibido("base")}>Mapa base</Button></div>
-        {mapaExibido === "base" && empresa ? <MapaBaseLeaflet key={`${empresa}:${autex}`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={abrirArvore} /> : <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="min-h-11" disabled={!podeRastrear || !empresa} onClick={iniciarCapturaFoto}>
+            <Camera className="size-4" /> Foto com coordenada ({fotosRastro.length})
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" disabled={baixandoMapaOffline} onClick={() => void baixarAreaOffline()}>
+            <Download className="size-4" /> {baixandoMapaOffline ? "Salvando mapa…" : "Baixar área offline"}
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant={mapaExibido === "gps" ? "default" : "outline"} onClick={() => setMapaExibido("gps")}>Mapa local</Button>
+          <Button type="button" size="sm" variant={mapaExibido === "geopdf" ? "default" : "outline"} onClick={() => setMapaExibido("geopdf")}>GeoPDF</Button>
+          <Button type="button" size="sm" variant={mapaExibido === "base" ? "default" : "outline"} onClick={() => setMapaExibido("base")}>Mapa base</Button>
+        </div>
+        {mapaExibido === "base" && empresa ? <MapaBaseLeaflet key={`${empresa}:${autex}`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={abrirArvore} onBaixarOffline={() => void baixarAreaOffline()} baixandoOffline={baixandoMapaOffline} /> : mapaExibido === "geopdf" ? <GeoPdfMapa autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual} rastros={pontosDaEmpresa} encerrado={encerrado} podeVincular={podeAbater} onArvore={abrirArvore} /> : <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
           atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} />}
       </div>
 
@@ -447,17 +526,19 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
             </div>
             <Button size="icon" variant={filtrosAbertos ? "default" : "outline"} className="size-10 shrink-0" aria-label="Pesquisar e filtrar árvores" onClick={() => setFiltrosAbertos((v) => !v)}><Search className="size-4" /></Button>
             <Button size="icon" variant={acompanharGps ? "default" : "outline"} className="size-10 shrink-0" aria-label={acompanharGps ? "Parar acompanhamento da posição GPS" : "Acompanhar minha posição GPS"} title={acompanharGps ? "Acompanhando GPS" : "Acompanhar GPS"} disabled={!atual} onClick={() => setAcompanharGps((v) => !v)}><Crosshair className="size-4" /></Button>
-            {rastreando && <Button size="icon" variant="outline" className="size-10 shrink-0" aria-label="Tirar foto georreferenciada" disabled={!atual || !sessaoId} onClick={() => inputFoto.current?.click()}><Camera className="size-4" /></Button>}
+            {podeRastrear && <Button size="icon" variant="outline" className="size-10 shrink-0" aria-label="Tirar foto com coordenada GPS" title="Tirar foto com coordenada GPS" disabled={!empresa} onClick={iniciarCapturaFoto}><Camera className="size-4" /></Button>}
           </header>
           <nav aria-label="Camada do mapa" className="z-20 flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-card/90 px-2 py-1.5">
             <Button size="sm" className="min-h-9" variant={mapaExibido === "gps" ? "default" : "outline"} onClick={() => setMapaExibido("gps")}>Mapa local</Button>
             <Button size="sm" className="min-h-9" variant={mapaExibido === "geopdf" ? "default" : "outline"} onClick={() => setMapaExibido("geopdf")}>GeoPDF</Button>
             <Button size="sm" className="min-h-9" variant={mapaExibido === "base" ? "default" : "outline"} onClick={() => setMapaExibido("base")}>Base online</Button>
-            <Button size="sm" className="min-h-9" variant="outline" disabled title="Tiles públicos não têm autorização confirmada para download offline." onClick={() => toast.info("Download de tiles indisponível para os provedores configurados. Use GeoPDF/Mapa local armazenado neste aparelho.")}>Baixar Área Offline</Button>
+            <Button size="sm" className="min-h-9" variant="outline" disabled={baixandoMapaOffline} title="Salva o GeoPDF desta AUTEX no aparelho; bases públicas precisam ficar online." onClick={() => void baixarAreaOffline()}>
+              <Download className="size-4" />{baixandoMapaOffline ? "Salvando…" : "Baixar Área Offline"}
+            </Button>
           </nav>
           {filtrosAbertos && <div className="z-20 max-h-[27dvh] shrink-0 overflow-y-auto border-b bg-card px-2 py-1.5">{barraFiltros}</div>}
           <main className="relative min-h-0 flex-1 bg-muted">
-          {mapaExibido === "base" && empresa ? <div className="absolute inset-0"><MapaBaseLeaflet key={`${empresa}:${autex}:full`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={selecionarArvoreMapa} telaCheia acompanharAtual={acompanharGps} /></div> : mapaExibido === "gps" ? (
+          {mapaExibido === "base" && empresa ? <div className="absolute inset-0"><MapaBaseLeaflet key={`${empresa}:${autex}:full`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={selecionarArvoreMapa} telaCheia acompanharAtual={acompanharGps} onBaixarOffline={() => void baixarAreaOffline()} baixandoOffline={baixandoMapaOffline} /></div> : mapaExibido === "gps" ? (
             <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
                 atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={selecionarArvoreMapa} telaCheia acompanharAtual={acompanharGps} />
           ) : (
@@ -482,24 +563,38 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
               <Button type="button" size="sm" className="min-h-10" onClick={() => { abrirArvore(arvoreSelecionadaMapa); setArvoreSelecionadaMapa(null); }}><MapPin className="size-4" /> Ficha da árvore</Button>
             </div>
           </section>}
-          <footer className="z-20 flex shrink-0 items-center justify-between gap-2 border-t bg-card/95 px-3 py-2 text-xs text-muted-foreground backdrop-blur">
-            <span className="truncate">{statusGps}</span>
-            {rastreando && <span className="shrink-0 font-semibold text-destructive">● Rastreando · {pontosAtivos.length} pontos</span>}
-            {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acoesProximas[0].arvore)}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
+          <footer className="z-20 flex shrink-0 flex-col gap-2 border-t bg-card/95 px-3 py-2 text-xs text-muted-foreground backdrop-blur">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">{statusGps}</span>
+              {rastreando && <span className="shrink-0 font-semibold text-destructive">● Rastreando · {pontosAtivos.length} pontos</span>}
+              {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acoesProximas[0].arvore)}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
+            </div>
+            {podeRastrear && !encerrado && <div className="grid grid-cols-2 gap-2">
+              <Button type="button" className="min-h-11" disabled={busy} onClick={rastreando ? pausarRastreio : pontosAtivos.length ? retomarRastreio : iniciarRastreio}>
+                {rastreando ? <Pause className="size-4" /> : <Play className="size-4" />}{rastreando ? "Pausar rastreio" : pontosAtivos.length ? "Retomar rastreio" : "Iniciar rastreio"}
+              </Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void iniciarNovoRastreio()}>
+                <Play className="size-4" />Novo rastro
+              </Button>
+              {pontosAtivos.length > 0 && <Button type="button" variant="secondary" className="col-span-2 min-h-11" disabled={busy} onClick={() => void encerrarRastreio()}>
+                <Square className="size-4" />Encerrar e salvar rastro ({pontosAtivos.length} pontos)
+              </Button>}
+            </div>}
           </footer>
         </div>
       )}
 
       <div role="status" className="rounded-lg bg-secondary px-3 py-2 text-sm">{statusGps}{atual && <div className="mt-1 text-xs">Lat {atual.lat.toFixed(6)} · Lon {atual.lng.toFixed(6)}{utmAtual && ` · UTM SIRGAS 2000 ${utmAtual.zona}${utmAtual.hemisferio} ${Math.round(utmAtual.leste)} E / ${Math.round(utmAtual.norte)} N`} · Precisão {atual.precisao == null ? "—" : `${Math.round(atual.precisao)} m`}</div>}</div>
-      {podeRastrear && (rastreando || pontosAtivos.length) ? (
-        <Button className="w-full" variant="secondary" disabled={busy} onClick={encerrarRastreio}><Square /> {busy ? "Salvando rastro…" : `Encerrar e salvar rastro (${pontosAtivos.length} pontos)`}</Button>
-      ) : !encerrado && podeRastrear ? (
-        <Button className="w-full" onClick={iniciarRastreio}><Play /> Iniciar rastreio GPS</Button>
-      ) : null}
+      {!telaCheia && !encerrado && podeRastrear && <section aria-label="Controles do rastreio GPS" className="grid grid-cols-2 gap-2">
+        <Button type="button" className="min-h-11" disabled={busy} onClick={rastreando ? pausarRastreio : pontosAtivos.length ? retomarRastreio : iniciarRastreio}>
+          {rastreando ? <Pause /> : <Play />}{busy ? "Salvando…" : rastreando ? "Pausar rastreio" : pontosAtivos.length ? "Retomar rastreio" : "Iniciar rastreio"}
+        </Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void iniciarNovoRastreio()}><Play />Novo rastro</Button>
+        {pontosAtivos.length > 0 && <Button type="button" variant="secondary" className="col-span-2 min-h-11" disabled={busy} onClick={() => void encerrarRastreio()}><Square />Encerrar e salvar rastro ({pontosAtivos.length} pontos)</Button>}
+      </section>}
       <p className="text-xs text-muted-foreground">Durante o rastreio, mantenha o aplicativo aberto e a tela ligada. O GPS continua funcionando sem sinal de celular.</p>
       <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length} onClick={() => void salvarArquivo({ blob: gerarGpx(pontosDaEmpresa, `AUTEX ${autex}`), nome: `rastro_${autex}.gpx` })}><Download />Exportar GPX</Button><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length} onClick={() => void salvarArquivo({ blob: gerarKml(pontosDaEmpresa, `AUTEX ${autex}`), nome: `rastro_${autex}.kml` })}><Download />Exportar KML</Button></div>
       <input ref={inputFoto} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Tirar fotografia georreferenciada" onChange={(e) => void capturarFoto(e.target.files?.[0])} />
-      {rastreando && <Button type="button" className="w-full" variant="outline" disabled={!atual || !sessaoId} onClick={() => inputFoto.current?.click()}><Camera />Tirar foto georreferenciada ({fotosRastro.length})</Button>}
       {(fotosRastro.length > 0 || (sessaoId && pontosDaEmpresa.some((p) => p.sessao_id === sessaoId))) && <section className="space-y-2 rounded-lg border bg-card p-3" aria-label="Fotos do rastro">
         <p className="text-sm font-medium">{fotosRastro.length} foto(s) guardada(s) neste aparelho</p>
         <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length && !fotosRastro.length} onClick={() => void exportarKmz()}><Download />Exportar KMZ com fotos</Button><Button type="button" size="sm" variant="outline" disabled={!fotosRastro.length} onClick={() => void exportarZipFotos()}><Download />Baixar Fotos (.ZIP)</Button></div>
