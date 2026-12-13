@@ -10,7 +10,16 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 
 export function RomaneioVirtualForm({ empresa, autex, toras, arvores, aoConcluir, rotaPadrao = "" }: { empresa: string; autex: string; toras: ToraVirtual[]; arvores: ArvoreRomaneioVirtual[]; rotaPadrao?: string; aoConcluir: (toras: ToraVirtual[]) => Promise<void> }) {
-  const [cab, setCab] = useState<CabecalhoVirtual>(() => { const d = new Date(); return { placa: '', julieta: '', motorista: '', cpf: '', destino: '', data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }; });
+  const [cab, setCab] = useState<CabecalhoVirtual>(() => {
+    const d = new Date();
+    let ultimaRota = rotaPadrao;
+    try {
+      if (empresa) {
+        ultimaRota = localStorage.getItem(`rota-descricao:${empresa}:${autex}`) || localStorage.getItem(`rota-descricao:${empresa}`) || rotaPadrao;
+      }
+    } catch {}
+    return { placa: '', julieta: '', motorista: '', cpf: '', destino: '', data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, descricao_rota: ultimaRota };
+  });
   const [arquivo, setArquivo] = useState<{ dados: ArquivoGerado; origem: string } | null>(null);
   const [gerando, setGerando] = useState(false);
   const cad = useQuery({ queryKey: ['cadastros-romaneio', empresa], queryFn: () => listarCadastrosRomaneio(empresa), networkMode: 'always' });
@@ -30,6 +39,12 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores, aoConcluir
     const documento = resumo;
     setGerando(true); setArquivo(null);
     try {
+      if (cabEfetivo.descricao_rota && empresa) {
+        try {
+          localStorage.setItem(`rota-descricao:${empresa}:${autex}`, cabEfetivo.descricao_rota);
+          localStorage.setItem(`rota-descricao:${empresa}`, cabEfetivo.descricao_rota);
+        } catch {}
+      }
       const dados = await exportarRomaneioVirtual(documento, formato);
       await aoConcluir(toras);
       setArquivo({ dados, origem: origemDe(documento) });

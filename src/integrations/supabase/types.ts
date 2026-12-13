@@ -386,6 +386,63 @@ export type Database = {
           },
         ]
       }
+      financeiro_lancamentos: {
+        Row: {
+          autex: string | null
+          categoria: string | null
+          criado_by: string | null
+          criado_em: string
+          data: string
+          descricao: string | null
+          detalhes: NonNullable<Json>
+          empresa_id: string
+          id: string
+          status: string
+          subaba: string
+          titulo: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          autex?: string | null
+          categoria?: string | null
+          criado_by?: string | null
+          criado_em?: string
+          data?: string
+          descricao?: string | null
+          detalhes?: NonNullable<Json>
+          empresa_id?: string
+          id?: string
+          status?: string
+          subaba: string
+          titulo: string
+          valor?: number
+        }
+        Update: {
+          autex?: string | null
+          categoria?: string | null
+          criado_by?: string | null
+          criado_em?: string
+          data?: string
+          descricao?: string | null
+          detalhes?: NonNullable<Json>
+          empresa_id?: string
+          id?: string
+          status?: string
+          subaba?: string
+          titulo?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_lancamentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fiscal_config: {
         Row: {
           atualizado_em: string
