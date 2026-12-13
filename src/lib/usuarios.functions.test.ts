@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { auth: { admin: { listUsers: mocks.listUsers } }, from: mocks.from },
 }));
-import { listarUsuarios } from "./usuarios.functions";
+import { listarUsuarios, listarEmpresas } from "./usuarios.functions";
 const listar = listarUsuarios as unknown as (input: { context: unknown }) => Promise<unknown>;
 const context = { userId: "admin-a", supabase: { rpc: mocks.rpc } };
 
@@ -57,5 +57,23 @@ describe("listagem administrativa no servidor", () => {
     mocks.rpc.mockResolvedValue({ data: false, error: null });
     await expect(listar({ context })).rejects.toThrow();
     expect(mocks.listUsers).not.toHaveBeenCalled();
+  });
+});
+
+describe("empresas para seleção administrativa", () => {
+  it("usa a sessão protegida por RLS sem depender do cliente privilegiado", async () => {
+    const empresas = [{ id: "empresa-a", nome: "A", cnpj: null, status: "ativa" }];
+    const from = vi.fn((table: string) => table === "empresas"
+      ? { select: () => ({ order: () => Promise.resolve({ data: empresas, error: null }) }) }
+      : { select: () => ({ eq: () => Promise.resolve({ count: 3, error: null }) }) });
+    const consulta = listarEmpresas as unknown as (input: { context: unknown }) => Promise<unknown>;
+    expect(await consulta({ context: {
+      userId: "super", supabase: {
+        auth: { getUser: async () => ({ data: { user: { email: "super@example.test" } } }) },
+        rpc: async () => ({ data: true, error: null }), from,
+      },
+    } })).toEqual([{ ...empresas[0], toras: 3 }]);
+    expect(from).toHaveBeenCalledWith("empresas");
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });

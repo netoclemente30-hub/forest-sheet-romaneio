@@ -86,14 +86,13 @@ export const listarEmpresas = createServerFn({ method: "GET" })
     if (roleError && !isNeto) throw new Error(roleError.message);
     const propriaEmpresa = (superadmin || isNeto) ? null : await empresaDoAdmin(ctx.supabase);
     if (!superadmin && !isNeto && !propriaEmpresa) throw new Error("Empresa do administrador não encontrada");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    let consulta = supabaseAdmin.from("empresas").select("id, nome, cnpj, status").order("nome");
+    let consulta = ctx.supabase.from("empresas").select("id, nome, cnpj, status").order("nome");
     if (!superadmin && !isNeto) consulta = consulta.eq("id", propriaEmpresa!);
     const { data, error } = await consulta;
     if (error) throw new Error(error.message);
     // Contagem exata por empresa: não faz varredura global nem depende do limite de 1000 linhas.
     return Promise.all((data ?? []).map(async (e) => {
-      const { count, error: erroContagem } = await supabaseAdmin.from("toras")
+      const { count, error: erroContagem } = await ctx.supabase.from("toras")
         .select("plaqueta", { head: true, count: "exact" }).eq("empresa_id", e.id);
       if (erroContagem) throw new Error(erroContagem.message);
       return { ...e, status: e.status as StatusEmpresa, toras: count ?? 0 };

@@ -12,7 +12,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSituacaoEmpresa, EmpresaInativa, AvisoDemonstracao } from "@/components/SituacaoEmpresa";
 import { ApresentacaoPagina } from "@/components/apresentacao/ApresentacaoPagina";
 import { supabase } from "@/integrations/supabase/client";
-import { Capacitor } from "@capacitor/core";
 import { VersaoAplicativo } from "@/components/VersaoAplicativo";
 import { getEmpresaAtiva, setEmpresaAtiva } from "@/lib/empresa";
 import { SyncStatus } from "./SyncStatus";
@@ -22,7 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { MANEJO, secaoDaRota, ehRotaPublica } from "@/lib/nav";
 import { nomePapel, pode, rotaInicial, rotaPermitida, type Papel } from "@/lib/funcoes";
 import { comCache } from "@/lib/offline/cache";
-import { chaveEmpresasMenu, manterNaTrocaDeEmpresa } from "@/lib/empresas-consulta";
+import { chaveEmpresasMenu, listarEmpresasMenu, manterNaTrocaDeEmpresa } from "@/lib/empresas-consulta";
 import { EscolherAparencia } from "@/components/Aparencia";
 
 const nav = [
@@ -105,7 +104,7 @@ function OperationalAppShell() {
     let selecao = "";
     if (isSuperAdmin) { try { selecao = localStorage.getItem(`empresa-selecionada:${session.user.id}`) ?? ""; } catch { /* cannot recover selection */ } }
     setEmpresaAtiva(selecao || null); setEmpresaSel(selecao);
-  }, [session?.user.id, isSuperAdmin]);
+  }, [session?.user.id, isSuperAdmin, permissoesCarregando]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const secao = secaoDaRota(pathname, papel);
   const manejo = secao === "manejo";
@@ -131,17 +130,9 @@ function OperationalAppShell() {
   }
   const empresas = useQuery({
     queryKey: chaveEmpresasMenu(session?.user.id),
-    enabled: Boolean(session) && (isSuperAdmin || ehNeto || isAdmin),
+    enabled: Boolean(session) && contextoPronto === session?.user.id && !loading && !permissoesCarregando && (isSuperAdmin || ehNeto || isAdmin),
     networkMode: "always",
-    queryFn: () => comCache("empresas-menu", async () => {
-      if (Capacitor.isNativePlatform() || import.meta.env.MODE === "android") {
-        const { data, error } = await supabase.from("empresas").select("id, nome, status").order("nome");
-        if (error) throw error;
-        return data ?? [];
-      }
-      const { listarEmpresas } = await import("@/lib/usuarios.functions");
-      return listarEmpresas();
-    }, null),
+    queryFn: () => comCache("empresas-menu", () => listarEmpresasMenu(supabase), null),
   });
   const situacao = useSituacaoEmpresa(Boolean(session) && !isSuperAdmin);
   // Páginas públicas (QR da tora e apresentação) abrem sem login.
@@ -188,6 +179,15 @@ function OperationalAppShell() {
                   <option key={e.id} value={e.id}>{e.nome}</option>
                 ))}
               </select>
+
+              {empresas.isError && (
+                <div role="alert" className="text-xs">
+                  Não foi possível carregar as empresas.
+                  <button type="button" className="ml-2 underline" onClick={() => void empresas.refetch()}>
+                    Tentar novamente
+                  </button>
+                </div>
+              )}
 
               {ehNeto && (
                 <div className="flex items-center gap-1.5 ml-2">

@@ -3,8 +3,17 @@
 // Qualquer alteração de empresa precisa alcançar as duas, senão o seletor do
 // topo continua mostrando a lista antiga até recarregar o app.
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 
 const PREFIXOS = ["empresas", "empresas-menu"] as const;
+
+/** The menu needs only company identities; the signed-in client's RLS sets visibility. */
+export async function listarEmpresasMenu(client: SupabaseClient<Database>) {
+  const { data, error } = await client.from("empresas").select("id, nome, status").order("nome");
+  if (error) throw error;
+  return data ?? [];
+}
 
 /** Chave da lista de empresas usada pelo seletor do topo (uma por usuário). */
 export function chaveEmpresasMenu(usuario: string | undefined) {
