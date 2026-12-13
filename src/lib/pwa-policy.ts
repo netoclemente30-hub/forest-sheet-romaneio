@@ -1,5 +1,5 @@
 // Shared by the generated worker and the browser's one-time document preparation.
-export const PAGINAS_OFFLINE = ["/", "/toras", "/saldo", "/base", "/romaneio", "/serraria", "/entrada", "/etiquetas", "/historico", "/cortador", "/explanadas", "/relatorios", "/fiscal"];
+export const PAGINAS_OFFLINE = ["/", "/toras", "/saldo", "/base", "/romaneio", "/serraria", "/entrada", "/etiquetas", "/historico", "/cortador", "/explanadas", "/presenca", "/relatorios", "/fiscal"];
 
 export function navegacaoOffline({ request, url }: { request: Request; url: URL }): boolean {
   // O rastreio individual tem dados em SSR. A ficha serrada carrega apenas
@@ -8,7 +8,7 @@ export function navegacaoOffline({ request, url }: { request: Request; url: URL 
   return request.mode === "navigate" || (
     // generateSW serializes this callback: keep its allowlist self-contained.
     request.headers.get("X-Manejo-Offline-Page") === "1" &&
-    (url.pathname.startsWith("/t/serrada/") || ["/", "/toras", "/saldo", "/base", "/romaneio", "/serraria", "/entrada", "/etiquetas", "/historico", "/cortador", "/explanadas", "/relatorios", "/fiscal"].includes(url.pathname))
+    (url.pathname.startsWith("/t/serrada/") || ["/", "/toras", "/saldo", "/base", "/romaneio", "/serraria", "/entrada", "/etiquetas", "/historico", "/cortador", "/explanadas", "/presenca", "/relatorios", "/fiscal"].includes(url.pathname))
   );
 }
 // Plugin of the generated worker's page cache. generateSW serializes these

@@ -11,7 +11,7 @@ type PontoXY = { x: number; y: number };
 type Ponteiro = PontoXY & { clientX: number; clientY: number };
 
 export function MapaGpsZoom({
-  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false, grupos, alvo = null, alvoPosicao = null,
+  autex, arvores, percursos, atual, aoSelecionar, telaCheia = false, grupos, alvo = null, alvoPosicao = null, acompanharAtual = false,
 }: {
   autex: string;
   grupos?: ReadonlyMap<string, GrupoMapa>;
@@ -20,6 +20,7 @@ export function MapaGpsZoom({
   atual: PontoXY | null;
   alvo?: string | null;
   alvoPosicao?: PontoXY | null;
+  acompanharAtual?: boolean;
   aoSelecionar: (arvore: Arvore) => void;
   telaCheia?: boolean;
 }) {
@@ -33,6 +34,10 @@ export function MapaGpsZoom({
   useEffect(() => {
     setCentro((c) => centroMapa(c.x, c.y, zoom));
   }, [zoom]);
+
+  useEffect(() => {
+    if (acompanharAtual && atual) setCentro(centroMapa(atual.x, atual.y, zoom));
+  }, [acompanharAtual, atual?.x, atual?.y, zoom]);
 
   const caixa = janelaMapa(centro.x, centro.y, zoom);
   const pontoAlvo = (alvo ? arvores.find((p) => p.arvore.id === alvo) : undefined) ?? (alvoPosicao ? { ...alvoPosicao } : undefined);

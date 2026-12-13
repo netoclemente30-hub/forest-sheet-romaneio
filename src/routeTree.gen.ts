@@ -20,6 +20,7 @@ import { Route as EtiquetasRouteImport } from './routes/etiquetas'
 import { Route as ExplanadasRouteImport } from './routes/explanadas'
 import { Route as FiscalRouteImport } from './routes/fiscal'
 import { Route as ImportarRouteImport } from './routes/importar'
+import { Route as PresencaRouteImport } from './routes/presenca'
 import { Route as RegistrosRouteImport } from './routes/registros'
 import { Route as RelatoriosRouteImport } from './routes/relatorios'
 import { Route as RomaneioRouteImport } from './routes/romaneio'
@@ -89,6 +90,11 @@ const FiscalRoute = FiscalRouteImport.update({
 const ImportarRoute = ImportarRouteImport.update({
   id: '/importar',
   path: '/importar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresencaRoute = PresencaRouteImport.update({
+  id: '/presenca',
+  path: '/presenca',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegistrosRoute = RegistrosRouteImport.update({
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/explanadas': typeof ExplanadasRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
+  '/presenca': typeof PresencaRoute
   '/registros': typeof RegistrosRoute
   '/relatorios': typeof RelatoriosRoute
   '/romaneio': typeof RomaneioRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/explanadas': typeof ExplanadasRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
+  '/presenca': typeof PresencaRoute
   '/registros': typeof RegistrosRoute
   '/relatorios': typeof RelatoriosRoute
   '/romaneio': typeof RomaneioRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/explanadas': typeof ExplanadasRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
+  '/presenca': typeof PresencaRoute
   '/registros': typeof RegistrosRoute
   '/relatorios': typeof RelatoriosRoute
   '/romaneio': typeof RomaneioRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/explanadas'
     | '/fiscal'
     | '/importar'
+    | '/presenca'
     | '/registros'
     | '/relatorios'
     | '/romaneio'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/explanadas'
     | '/fiscal'
     | '/importar'
+    | '/presenca'
     | '/registros'
     | '/relatorios'
     | '/romaneio'
@@ -321,6 +332,7 @@ export interface FileRouteTypes {
     | '/explanadas'
     | '/fiscal'
     | '/importar'
+    | '/presenca'
     | '/registros'
     | '/relatorios'
     | '/romaneio'
@@ -350,6 +362,7 @@ export interface RootRouteChildren {
   ExplanadasRoute: typeof ExplanadasRoute
   FiscalRoute: typeof FiscalRoute
   ImportarRoute: typeof ImportarRoute
+  PresencaRoute: typeof PresencaRoute
   RegistrosRoute: typeof RegistrosRoute
   RelatoriosRoute: typeof RelatoriosRoute
   RomaneioRoute: typeof RomaneioRoute
@@ -442,6 +455,13 @@ declare module '@tanstack/react-router' {
       path: '/importar'
       fullPath: '/importar'
       preLoaderRoute: typeof ImportarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/presenca': {
+      id: '/presenca'
+      path: '/presenca'
+      fullPath: '/presenca'
+      preLoaderRoute: typeof PresencaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/registros': {
@@ -576,6 +596,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExplanadasRoute: ExplanadasRoute,
   FiscalRoute: FiscalRoute,
   ImportarRoute: ImportarRoute,
+  PresencaRoute: PresencaRoute,
   RegistrosRoute: RegistrosRoute,
   RelatoriosRoute: RelatoriosRoute,
   RomaneioRoute: RomaneioRoute,

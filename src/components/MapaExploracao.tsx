@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Crosshair, Expand, MapPin, Navigation, Play, Square, TreePine, Tractor, Download } from "lucide-react";
+import { ArrowLeft, Camera, Crosshair, Expand, MapPin, Navigation, Play, Square, TreePine, Tractor, Download, Search, Wifi, WifiOff } from "lucide-react";
 import { arvoresQuery, torasQuery, rastrosQuery, type Arvore } from "@/lib/data";
 import { ArrastoArvore } from "@/components/ArrastoArvore";
 import { arrastosArvoresQuery } from "@/lib/arrasto-arvore";
@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GeoPdfMapa } from "@/components/GeoPdfMapa";
 import { MapaGpsZoom } from "@/components/MapaGpsZoom";
+import { MapaBaseLeaflet } from "@/components/MapaBaseLeaflet";
 import { acoesProximasMapa, classificarInventarioMapa, filtrarArvoresMapa, type FiltroMapa } from "@/lib/mapa-campo";
 import { empresaDaOperacao } from "@/lib/cadastros-empresa";
 import { useFilaOffline } from "@/hooks/useFilaOffline";
@@ -44,6 +45,9 @@ import { arvoresProximas } from "@/lib/geopdf";
 import { converterParaUTMSirgas2000, rumoGraus } from "@/lib/coordenadas-mapa";
 import { gerarGpx, gerarKml } from "@/lib/trilhas-exportacao";
 import { salvarArquivo } from "@/lib/arquivo";
+import { guardarFotoLocal, listarFotosAutex, type FotoGeorreferenciada } from "@/lib/campo-local";
+import { gerarKmzComFotos, gerarZipFotosExif } from "@/lib/exportacao-fotos";
+import { listarExplanadas } from "@/lib/explanadas";
 
 function textoErroGps(codigo: number): string {
   if (codigo === 1) return "Permita o acesso à localização do aparelho para usar o mapa";
@@ -59,6 +63,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const podeRastrear = pode(papel, "mapa_rastrear");
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const rastros = useQuery({ ...rastrosQuery(autex), enabled: !!autex });
+  const explanadas = useQuery({ queryKey: ["explanadas", empresa, autex], queryFn: () => listarExplanadas(empresa ?? "", autex), enabled: !!empresa && !!autex });
   const toras = useQuery(torasQuery);
   const pendentes = useFilaOffline();
   const arvores = useMemo(() => projetarDados('arvores', inventario, pendentes.itens, empresa)
@@ -84,10 +89,24 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const [gpsCapturadoNoLocal, setGpsCapturadoNoLocal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [capturando, setCapturando] = useState(false);
+  const [fotosRastro, setFotosRastro] = useState<FotoGeorreferenciada[]>([]);
+  const inputFoto = useRef<HTMLInputElement>(null);
   const [raio, setRaio] = useState(50);
   const [telaCheia, setTelaCheia] = useState(false);
-  const [mapaExibido, setMapaExibido] = useState<"gps" | "geopdf">("gps");
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [arvoreSelecionadaMapa, setArvoreSelecionadaMapa] = useState<Arvore | null>(null);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [acompanharGps, setAcompanharGps] = useState(false);
+  const [mapaExibido, setMapaExibido] = useState<"gps" | "geopdf" | "base">("gps");
   const carregou = useRef("");
+
+  useEffect(() => {
+    const conectado = () => setOnline(true);
+    const desconectado = () => setOnline(false);
+    window.addEventListener("online", conectado);
+    window.addEventListener("offline", desconectado);
+    return () => { window.removeEventListener("online", conectado); window.removeEventListener("offline", desconectado); };
+  }, []);
 
   useEffect(() => {
     if (!empresa) return;
@@ -156,6 +175,14 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   }, [rastreando, empresa, autex, pontosAtivos]);
 
   useEffect(() => {
+    if (!empresa) { setFotosRastro([]); return; }
+    let vigente = true;
+    void listarFotosAutex(empresa, autex).then((fotos) => { if (vigente) setFotosRastro(fotos); })
+      .catch(() => { if (vigente) toast.error("Não foi possível abrir as fotos locais desta AUTEX."); });
+    return () => { vigente = false; };
+  }, [empresa, autex]);
+
+  useEffect(() => {
     if (!telaCheia) return;
     const anterior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -172,6 +199,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const localizadas = useMemo(() => arvores.filter((a) => pontoDaArvore(a)), [arvores]);
   const abatidas = useMemo(() => arvores.filter((a) => gruposMapa.get(a.id) === "abatidas"), [arvores, gruposMapa]);
   const todosPontos = useMemo(() => mesclarRastros<PontoRastro>(rastros.data ?? [], pontosAtivos), [rastros.data, pontosAtivos]);
+  const pontosDaEmpresa = useMemo(() => todosPontos.filter((p) => !!empresa && p.empresa_id === empresa && p.autex === autex), [todosPontos, empresa, autex]);
   const distanciaAtiva = comprimentoRastro(pontosAtivos);
   const proximas = useMemo(() => arvoresProximas(arvoresVisiveis, atual, raio), [arvoresVisiveis, atual, raio]);
   const proximasArrasto = useMemo(() => {
@@ -188,11 +216,11 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const projecao = useMemo(() => {
     const pontos = [
       ...localizadas.flatMap((a) => { const p = pontoDaArvore(a); return p ? [p] : []; }),
-      ...todosPontos.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng })),
+      ...pontosDaEmpresa.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng })),
       ...(atual ? [{ id: "posicao-atual", lat: atual.lat, lng: atual.lng }] : []),
     ];
     return new Map(projetarMapa(pontos).map((p) => [p.ponto.id, p]));
-  }, [localizadas, todosPontos, atual]);
+  }, [localizadas, pontosDaEmpresa, atual]);
 
   const acoesProximas = useMemo(() =>
     acoesProximasMapa(arvoresVisiveis, atual, podeAbater && !encerrado, podeArrastar && !encerrado,
@@ -213,12 +241,12 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
 
   const percursos = useMemo(() => {
     const grupos = new Map<string, PontoRastro[]>();
-    for (const ponto of todosPontos) {
+    for (const ponto of pontosDaEmpresa) {
       const chave = ponto.sessao_id ?? "antigo";
       grupos.set(chave, [...(grupos.get(chave) ?? []), ponto]);
     }
     return [...grupos.values()].map((pontos) => pontos.flatMap((p) => { const tela = projecao.get(p.id); return tela ? [`${tela.x},${tela.y}`] : []; }).join(" ")).filter((p) => p.includes(" "));
-  }, [todosPontos, projecao]);
+  }, [pontosDaEmpresa, projecao]);
 
   function iniciarRastreio() {
     if (!podeRastrear) { toast.error("Seu cargo não pode gravar rastros"); return; }
@@ -230,6 +258,39 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     setRastreando(true);
     setStatusGps("Procurando sinal de GPS…");
   }
+
+  async function capturarFoto(file: File | undefined) {
+    if (!file || !empresa || !sessaoId || !atual || !rastreando) return;
+    try {
+      const utm = converterParaUTMSirgas2000(atual);
+      const proximasArvores = arvores.flatMap((a) => a.latitude == null || a.longitude == null ? [] : [{ a, distancia: distanciaMetros(atual, { lat: Number(a.latitude), lng: Number(a.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
+      const proximasExplanadas = (explanadas.data ?? []).flatMap((e) => e.latitude == null || e.longitude == null ? [] : [{ e, distancia: distanciaMetros(atual, { lat: Number(e.latitude), lng: Number(e.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
+      const arvore = proximasArvores[0]?.distancia != null && proximasArvores[0].distancia <= 100 ? proximasArvores[0].a : null;
+      const explanada = !arvore && proximasExplanadas[0]?.distancia != null && proximasExplanadas[0].distancia <= 100 ? proximasExplanadas[0].e : null;
+      const foto: FotoGeorreferenciada = {
+        id: crypto.randomUUID(), empresaId: empresa, autex, rastroId: sessaoId,
+        blob: file, nome: file.name || `foto-${Date.now()}.jpg`, mimeType: file.type || "image/jpeg",
+        lat: atual.lat, lng: atual.lng, utmZona: utm?.zona ?? null, utmHemisferio: utm?.hemisferio ?? null,
+        utmLeste: utm?.leste ?? null, utmNorte: utm?.norte ?? null, precisao: atual.precisao ?? null,
+        capturadaEm: atual.capturado_em ?? new Date().toISOString(), arvoreNumero: arvore?.numero ?? null,
+        especie: arvore?.nome_vulgar ?? null, explanadaNome: explanada?.nome ?? null,
+      };
+      await guardarFotoLocal(foto);
+      setFotosRastro((anteriores) => [...anteriores, foto].sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm)));
+      toast.success("Foto original e coordenadas guardadas neste aparelho.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível guardar a foto."); }
+    finally { if (inputFoto.current) inputFoto.current.value = ""; }
+  }
+
+  const exportarKmz = async () => {
+    const pontos = pontosDaEmpresa;
+    try { await salvarArquivo({ blob: await gerarKmzComFotos(pontos, fotosRastro, `AUTEX ${autex}`), nome: `rastro_${autex}_fotos.kmz` }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Falha ao gerar KMZ."); }
+  };
+  const exportarZipFotos = async () => {
+    try { await salvarArquivo({ blob: await gerarZipFotosExif(fotosRastro), nome: `fotos_${autex}.zip` }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Falha ao gerar ZIP das fotos."); }
+  };
 
   async function encerrarRastreio() {
     if (!podeRastrear || !empresa || busy) return;
@@ -246,7 +307,6 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
       qc.setQueryData(rastrosQuery(autex).queryKey, atualizados);
       await guardarRastroAtivo(empresa, autex, []);
       setPontosAtivos([]);
-      setSessaoId("");
       setStatusGps(resultado.offline ? "Rastro guardado no aparelho; será enviado quando conectar" : "Rastro salvo e compartilhado com a empresa");
       toast.success(resultado.offline ? "Rastro salvo offline" : "Rastro salvo");
       if (!resultado.offline) await qc.invalidateQueries({ queryKey: rastrosQuery(autex).queryKey });
@@ -263,6 +323,10 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     setEditando(a);
     setPosicaoEdicao(posicao ?? (a.latitude != null && a.longitude != null ? { lat: Number(a.latitude), lng: Number(a.longitude), precisao: a.gps_precisao == null ? null : Number(a.gps_precisao) } : null));
   }
+
+  const selecionarArvoreMapa = useCallback((arvore: Arvore) => {
+    setArvoreSelecionadaMapa(arvore);
+  }, []);
 
   function capturarPosicao() {
     if (!navigator.geolocation) { toast.error("Este aparelho não oferece GPS pelo navegador"); return; }
@@ -324,7 +388,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
           {atual && utmAtual && <p className="text-xs text-muted-foreground">GPS {atual.lat.toFixed(6)}, {atual.lng.toFixed(6)} · UTM ${utmAtual.zona}${utmAtual.hemisferio} {Math.round(utmAtual.leste)} E, {Math.round(utmAtual.norte)} N · precisão ${atual.precisao == null ? "—" : `${Math.round(atual.precisao)} m`}</p>}
         </div><Button type="button" size="sm" variant="outline" onClick={() => setAlvoNavegacao(null)}>Encerrar</Button></div>
       </section>}
-      <GeoPdfMapa podeVincular={podeAbater} autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual} rastros={todosPontos} encerrado={encerrado} onArvore={abrirArvore} />
+      <GeoPdfMapa podeVincular={podeAbater} autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual} rastros={pontosDaEmpresa} encerrado={encerrado} onArvore={abrirArvore} />
 
       {!encerrado && <section className="space-y-2" aria-label="Árvores próximas ao GPS">
         <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Árvores próximas</h2><select aria-label="Distância das árvores próximas" value={raio} onChange={(e) => setRaio(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} m</option>)}</select></div>
@@ -353,80 +417,76 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Mapa GPS offline · norte para cima</span>
+          <span>Mapa local · funciona sem conexão</span>
           <Button type="button" variant="outline" className="min-h-11"
-            aria-label="Abrir mapa em tela inteira" onClick={() => { setMapaExibido("gps"); setTelaCheia(true); }}>
-            <Expand className="size-4" /> Abrir mapa
+            aria-label="Abrir Modo Campo em tela inteira" onClick={() => { setMapaExibido("gps"); setAcompanharGps(true); setTelaCheia(true); }}>
+            <Expand className="size-4" /> Modo Campo
           </Button>
         </div>
-        <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
-          atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} />
+        <div className="flex gap-2"><Button type="button" size="sm" variant={mapaExibido === "gps" ? "default" : "outline"} onClick={() => setMapaExibido("gps")}>Mapa local</Button><Button type="button" size="sm" variant={mapaExibido === "base" ? "default" : "outline"} onClick={() => setMapaExibido("base")}>Mapa base</Button></div>
+        {mapaExibido === "base" && empresa ? <MapaBaseLeaflet key={`${empresa}:${autex}`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={abrirArvore} /> : <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
+          atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} />}
       </div>
 
       {telaCheia && (
         <div role="dialog" aria-modal="true" aria-label="Mapa em tela inteira"
           className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-background"
           style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <header className="flex shrink-0 items-center gap-2 border-b bg-card px-2 py-2">
-            <Button type="button" variant="ghost" className="min-h-11"
-              aria-label="Voltar do mapa" onClick={() => setTelaCheia(false)}>
-              <ArrowLeft className="size-5" /> Voltar
+          <header className="z-20 flex shrink-0 items-center gap-2 border-b bg-card/95 px-2 py-1.5 shadow-sm backdrop-blur">
+            <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0"
+              aria-label="Sair do Modo Campo" onClick={() => setTelaCheia(false)}>
+              <ArrowLeft className="size-5" />
             </Button>
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-bold">Mapa da exploração</h2>
-              <p className="truncate text-xs text-muted-foreground">AUTEX {autex}</p>
+              <h2 className="truncate text-sm font-bold">Modo Campo · {autex}</h2>
+              <p role="status" className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                {online ? <Wifi className="size-3 text-emerald-600" /> : <WifiOff className="size-3 text-amber-600" />}
+                {online ? "Conectado" : "Sem internet"} · {atual ? `GPS ${atual.precisao == null ? "ativo" : `±${Math.round(atual.precisao)} m`}` : "Aguardando GPS"}
+                · {mapaExibido === "base" ? "camada online" : "mapa local"}
+              </p>
             </div>
-            <div className="flex gap-1">
-              <Button size="sm" variant={mapaExibido === "gps" ? "default" : "outline"}
-                onClick={() => setMapaExibido("gps")}>GPS</Button>
-              <Button size="sm" variant={mapaExibido === "geopdf" ? "default" : "outline"}
-                onClick={() => setMapaExibido("geopdf")}>GeoPDF</Button>
-            </div>
+            <Button size="icon" variant={filtrosAbertos ? "default" : "outline"} className="size-10 shrink-0" aria-label="Pesquisar e filtrar árvores" onClick={() => setFiltrosAbertos((v) => !v)}><Search className="size-4" /></Button>
+            <Button size="icon" variant={acompanharGps ? "default" : "outline"} className="size-10 shrink-0" aria-label={acompanharGps ? "Parar acompanhamento da posição GPS" : "Acompanhar minha posição GPS"} title={acompanharGps ? "Acompanhando GPS" : "Acompanhar GPS"} disabled={!atual} onClick={() => setAcompanharGps((v) => !v)}><Crosshair className="size-4" /></Button>
+            {rastreando && <Button size="icon" variant="outline" className="size-10 shrink-0" aria-label="Tirar foto georreferenciada" disabled={!atual || !sessaoId} onClick={() => inputFoto.current?.click()}><Camera className="size-4" /></Button>}
           </header>
-          {barraFiltros}
-          {mapaExibido === "gps" ? (
+          <nav aria-label="Camada do mapa" className="z-20 flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-card/90 px-2 py-1.5">
+            <Button size="sm" className="min-h-9" variant={mapaExibido === "gps" ? "default" : "outline"} onClick={() => setMapaExibido("gps")}>Mapa local</Button>
+            <Button size="sm" className="min-h-9" variant={mapaExibido === "geopdf" ? "default" : "outline"} onClick={() => setMapaExibido("geopdf")}>GeoPDF</Button>
+            <Button size="sm" className="min-h-9" variant={mapaExibido === "base" ? "default" : "outline"} onClick={() => setMapaExibido("base")}>Base online</Button>
+            <Button size="sm" className="min-h-9" variant="outline" disabled title="Tiles públicos não têm autorização confirmada para download offline." onClick={() => toast.info("Download de tiles indisponível para os provedores configurados. Use GeoPDF/Mapa local armazenado neste aparelho.")}>Baixar Área Offline</Button>
+          </nav>
+          {filtrosAbertos && <div className="z-20 max-h-[27dvh] shrink-0 overflow-y-auto border-b bg-card px-2 py-1.5">{barraFiltros}</div>}
+          <main className="relative min-h-0 flex-1 bg-muted">
+          {mapaExibido === "base" && empresa ? <div className="absolute inset-0"><MapaBaseLeaflet key={`${empresa}:${autex}:full`} empresa={empresa} autex={autex} arvores={arvoresVisiveis} rastros={pontosDaEmpresa} atual={atual} alvo={alvoNavegacao} onArvore={selecionarArvoreMapa} telaCheia acompanharAtual={acompanharGps} /></div> : mapaExibido === "gps" ? (
             <MapaGpsZoom autex={autex} grupos={gruposMapa} arvores={pontosArvores} percursos={percursos}
-                atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={abrirArvore} telaCheia />
+                atual={posicaoMapa} alvo={alvoNavegacao?.id ?? null} alvoPosicao={pontoAlvoMapa} aoSelecionar={selecionarArvoreMapa} telaCheia acompanharAtual={acompanharGps} />
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div className="absolute inset-0 overflow-y-auto p-2">
               <GeoPdfMapa autex={autex} arvores={arvoresVisiveis} grupos={gruposMapa} atual={atual}
-                rastros={todosPontos} encerrado={encerrado}
-                podeVincular={podeAbater} onArvore={abrirArvore} telaCheia />
+                rastros={pontosDaEmpresa} encerrado={encerrado}
+                podeVincular={podeAbater} onArvore={selecionarArvoreMapa} telaCheia />
             </div>
           )}
-          <section aria-label="Ações próximas ao GPS" className="max-h-[33dvh] shrink-0 overflow-y-auto border-t bg-card p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Árvores perto de você</h3>
-              <span className="text-xs text-muted-foreground">Operações em até 100 m, com GPS válido</span>
+          </main>
+          {arvoreSelecionadaMapa && <section aria-label="Árvore selecionada no mapa" className="z-20 mx-2 mb-2 rounded-xl border bg-card/95 p-3 shadow-xl backdrop-blur">
+            <div className="flex items-start gap-2">
+              <TreePine className="mt-0.5 size-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">Árvore {arvoreSelecionadaMapa.numero} · {arvoreSelecionadaMapa.nome_vulgar}</p>
+                <p className="truncate text-xs text-muted-foreground">Picada {arvoreSelecionadaMapa.picada ?? "—"} · {arvoreSelecionadaMapa.latitude != null && arvoreSelecionadaMapa.longitude != null && atual ? `${Math.round(distanciaMetros(atual, { lat: Number(arvoreSelecionadaMapa.latitude), lng: Number(arvoreSelecionadaMapa.longitude) }))} m` : "coordenada cadastrada"}</p>
+              </div>
+              <Button size="icon" variant="ghost" className="-mr-2 -mt-2 size-9" aria-label="Fechar árvore selecionada" onClick={() => setArvoreSelecionadaMapa(null)}>×</Button>
             </div>
-            {!atual ? <p className="text-sm text-muted-foreground">Aguardando GPS do aparelho. Ative a localização.</p> :
-              !acoesProximas.length ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhum abate ou arrasto disponível perto de você. Aproxime-se da árvore,
-                  aguarde um GPS preciso e atualizado, ou toque numa árvore para consultar.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {acoesProximas.slice(0, 8).map(({ arvore, distancia, acao }) => (
-                    <div key={arvore.id + ":" + acao} className="flex items-center gap-2 rounded-md border p-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">Árvore {arvore.numero} · {arvore.nome_vulgar}</p>
-                        <p className="text-xs text-muted-foreground">A {Math.round(distancia)} m · Picada {arvore.picada ?? "—"}</p>
-                      </div>
-                      <Button type="button" size="sm" variant={acao === "abater" ? "destructive" : "default"}
-                        className="min-h-11" onClick={() => abrirArvore(arvore)}>
-                        {acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}
-                        {acao === "arrastar" ? "Arrasto" : "Abater"}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            <p role="status" className="mt-2 text-xs text-muted-foreground">{statusGps}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Aproximar-se não grava ações. Confira a plaqueta e confirme o GPS na ficha.
-            </p>
-          </section>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button type="button" size="sm" variant="outline" className="min-h-10" onClick={() => { setAlvoNavegacao(arvoreSelecionadaMapa); setArvoreSelecionadaMapa(null); }}><Navigation className="size-4" /> Navegar</Button>
+              <Button type="button" size="sm" className="min-h-10" onClick={() => { abrirArvore(arvoreSelecionadaMapa); setArvoreSelecionadaMapa(null); }}><MapPin className="size-4" /> Ficha da árvore</Button>
+            </div>
+          </section>}
+          <footer className="z-20 flex shrink-0 items-center justify-between gap-2 border-t bg-card/95 px-3 py-2 text-xs text-muted-foreground backdrop-blur">
+            <span className="truncate">{statusGps}</span>
+            {rastreando && <span className="shrink-0 font-semibold text-destructive">● Rastreando · {pontosAtivos.length} pontos</span>}
+            {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acoesProximas[0].arvore)}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
+          </footer>
         </div>
       )}
 
@@ -437,7 +497,14 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
         <Button className="w-full" onClick={iniciarRastreio}><Play /> Iniciar rastreio GPS</Button>
       ) : null}
       <p className="text-xs text-muted-foreground">Durante o rastreio, mantenha o aplicativo aberto e a tela ligada. O GPS continua funcionando sem sinal de celular.</p>
-      <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!todosPontos.length} onClick={() => void salvarArquivo({ blob: gerarGpx(todosPontos, `AUTEX ${autex}`), nome: `rastro_${autex}.gpx` })}><Download />Exportar GPX</Button><Button type="button" size="sm" variant="outline" disabled={!todosPontos.length} onClick={() => void salvarArquivo({ blob: gerarKml(todosPontos, `AUTEX ${autex}`), nome: `rastro_${autex}.kml` })}><Download />Exportar KML</Button></div>
+      <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length} onClick={() => void salvarArquivo({ blob: gerarGpx(pontosDaEmpresa, `AUTEX ${autex}`), nome: `rastro_${autex}.gpx` })}><Download />Exportar GPX</Button><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length} onClick={() => void salvarArquivo({ blob: gerarKml(pontosDaEmpresa, `AUTEX ${autex}`), nome: `rastro_${autex}.kml` })}><Download />Exportar KML</Button></div>
+      <input ref={inputFoto} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Tirar fotografia georreferenciada" onChange={(e) => void capturarFoto(e.target.files?.[0])} />
+      {rastreando && <Button type="button" className="w-full" variant="outline" disabled={!atual || !sessaoId} onClick={() => inputFoto.current?.click()}><Camera />Tirar foto georreferenciada ({fotosRastro.length})</Button>}
+      {(fotosRastro.length > 0 || (sessaoId && pontosDaEmpresa.some((p) => p.sessao_id === sessaoId))) && <section className="space-y-2 rounded-lg border bg-card p-3" aria-label="Fotos do rastro">
+        <p className="text-sm font-medium">{fotosRastro.length} foto(s) guardada(s) neste aparelho</p>
+        <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length && !fotosRastro.length} onClick={() => void exportarKmz()}><Download />Exportar KMZ com fotos</Button><Button type="button" size="sm" variant="outline" disabled={!fotosRastro.length} onClick={() => void exportarZipFotos()}><Download />Baixar Fotos (.ZIP)</Button></div>
+        <p className="text-xs text-muted-foreground">Fotos e metadados são locais a esta empresa/AUTEX/rastro. O KMZ e o ZIP são montados offline.</p>
+      </section>}
 
       {!encerrado && <section className="space-y-3 rounded-xl border bg-card p-3">
         <div><h2 className="text-xl font-bold">Localizar ou registrar abatimento</h2><p className="text-sm text-muted-foreground">Escolha uma árvore da ficha e confirme a posição no local.</p></div>

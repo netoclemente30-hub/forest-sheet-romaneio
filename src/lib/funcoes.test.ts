@@ -17,6 +17,9 @@ describe("funções individuais por empresa", () => {
     expect(papelDoUsuario(true, false, "cortador")).toBe("superadmin");
     expect(papelDoUsuario(false, true, "cortador")).toBe("admin_empresa");
     expect(nomePapel("gerente_escritorio")).toBe("Gerente de escritório");
+    expect(rotaPermitida("gerente_patio", "/presenca")).toBe(true);
+    expect(rotaPermitida("gerente_patio", "/fiscal")).toBe(false);
+    expect(rotaPermitida("gerente_escritorio", "/presenca")).toBe(false);
   });
 
   const permissões: [Papel, Permissao[], Permissao[]][] = [

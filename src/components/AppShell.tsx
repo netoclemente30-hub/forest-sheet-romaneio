@@ -1,7 +1,7 @@
 import { SimularFuncao } from './SimularFuncao';
 import { LogoGestor } from "@/components/LogoGestor";
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
-import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse } from "lucide-react";
+import { Home, BarChart3, LogOut, TreePine, Factory, Users, Building2, ClipboardList, Download, LifeBuoy, Check, Smartphone, MapPinned, Truck, Scissors, Warehouse, ClipboardCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "./ui/input";
 import { registrarLogin } from "@/lib/registro";
@@ -43,12 +43,13 @@ const navBase = (papel: Papel) => {
   const serraria = { to: "/serraria" as const, label: "Serraria", icon: Factory };
   const relatorios = { to: "/relatorios" as const, label: "Relatórios", icon: BarChart3 };
   const registros = { to: "/registros" as const, label: "Registros", icon: ClipboardList };
+  const presenca = { to: "/presenca" as const, label: "Presença", icon: ClipboardCheck };
   if (papel === "superadmin" || papel === "admin_empresa")
     return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros, { to: "/usuarios" as const, label: "Usuários", icon: Users }];
   if (papel === "cortador" || papel === "tratorista") return [mapa];
   if (papel === "romaneador") return [{ to: "/base" as const, label: "Manejo", icon: TreePine }, toras, patios, carga, mapa];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
-  if (papel === "gerente_patio") return [serraria, relatorios];
+  if (papel === "gerente_patio") return [serraria, presenca, relatorios];
   if (papel === "gerente_escritorio") return [...nav, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros];
   return [inicio];
 };

@@ -1,0 +1,64 @@
+export type PresencaStatus = "presente" | "meio_dia" | "falta_dia_todo" | "falta_justificada";
+export type PresencaLocal = {
+  id: string; empresaId: string; funcionarioId: string; funcionarioNome: string; data: string;
+  turno: "08h" | "14h"; status: PresencaStatus; justificativa: string | null;
+  criadoEm: string; sincronizadaEm: string | null;
+};
+export type FotoGeorreferenciada = {
+  id: string; empresaId: string; autex: string; rastroId: string;
+  blob: Blob; nome: string; mimeType: string; lat: number; lng: number;
+  utmZona: number | null; utmHemisferio: "N" | "S" | null;
+  utmLeste: number | null; utmNorte: number | null; precisao: number | null;
+  capturadaEm: string; arvoreNumero: number | null; especie: string | null;
+  explanadaNome: string | null;
+};
+
+const DB = "gestor-florestal-campo-v1";
+type Store = "presencas" | "fotos" | "tiles";
+
+function abrir(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB não está disponível neste aparelho."));
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => {
+      for (const nome of ["presencas", "fotos", "tiles"]) {
+        if (!req.result.objectStoreNames.contains(nome)) req.result.createObjectStore(nome, { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("Não foi possível abrir o armazenamento local."));
+    req.onblocked = () => reject(new Error("Armazenamento local bloqueado por outra aba."));
+  });
+}
+
+function transacionar<T>(store: Store, mode: IDBTransactionMode, executar: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return abrir().then((db) => new Promise<T>((resolve, reject) => {
+    let resultado: T;
+    let erro: DOMException | null = null;
+    const tx = db.transaction(store, mode);
+    const req = executar(tx.objectStore(store));
+    req.onsuccess = () => { resultado = req.result; };
+    req.onerror = () => { erro = req.error; };
+    tx.oncomplete = () => { db.close(); resolve(resultado); };
+    tx.onabort = tx.onerror = () => { db.close(); reject(erro ?? tx.error ?? new Error("A gravação local falhou.")); };
+  }));
+}
+
+export const guardarPresencaLocal = (registro: PresencaLocal) => transacionar("presencas", "readwrite", (s) => s.put(registro));
+export const listarPresencasLocais = async (empresaId: string, funcionarioId: string) =>
+  (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll()))
+    .filter((p) => p.empresaId === empresaId && p.funcionarioId === funcionarioId)
+    .sort((a, b) => b.data.localeCompare(a.data) || a.turno.localeCompare(b.turno));
+export const guardarFotoLocal = (foto: FotoGeorreferenciada) => transacionar("fotos", "readwrite", (s) => s.put(foto));
+export const listarFotosRastro = async (empresaId: string, autex: string, rastroId: string) =>
+  (await transacionar<FotoGeorreferenciada[]>("fotos", "readonly", (s) => s.getAll()))
+    .filter((f) => f.empresaId === empresaId && f.autex === autex && f.rastroId === rastroId)
+    .sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm));
+export const listarFotosAutex = async (empresaId: string, autex: string) =>
+  (await transacionar<FotoGeorreferenciada[]>("fotos", "readonly", (s) => s.getAll()))
+    .filter((f) => f.empresaId === empresaId && f.autex === autex)
+    .sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm));
+export const listarFotosEmpresa = async (empresaId: string) =>
+  (await transacionar<FotoGeorreferenciada[]>("fotos", "readonly", (s) => s.getAll()))
+    .filter((f) => f.empresaId === empresaId)
+    .sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm));

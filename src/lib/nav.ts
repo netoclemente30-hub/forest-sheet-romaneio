@@ -27,7 +27,7 @@ export function abaSerrariaDoBusca(valor: unknown): AbaSerrariaUrl | undefined {
 }
 
 const MANEJO_PATHS = ["/cortador", "/base", "/toras", "/romaneio", "/historico", "/etiquetas", "/importar", "/explanadas"];
-const SERRARIA_PATHS = ["/serraria", "/saldo", "/entrada"];
+const SERRARIA_PATHS = ["/serraria", "/saldo", "/entrada", "/presenca"];
 
 // Superfícies públicas: abrem sem login (QR da tora e apresentação do app).
 const PUBLICAS = ["/apresentacao"];

@@ -83,6 +83,7 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar") || papel === "gerente_escritorio";
   if (pathname === "/fiscal") return papel === "gerente_escritorio";
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
+  if (pathname === "/presenca") return papel === "gerente_patio" || papel === "superadmin" || papel === "admin_empresa";
   if (pathname === "/importar") return pode(papel, "base_importar");
   if (pathname === "/usuarios") return false;
   return false;
