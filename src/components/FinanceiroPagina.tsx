@@ -1,0 +1,812 @@
+import { useState, useEffect } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { toast } from "sonner";
+import {
+  DollarSign, Plus, TrendingUp, TrendingDown, Wallet, Trash2, Edit3,
+  Users, TreePine, Wrench, Receipt, Truck, AlertTriangle, CheckCircle2, Clock, FileText, Download, CalendarCheck, Printer, UserX
+} from "lucide-react";
+import { getEmpresaAtiva } from "@/lib/empresa";
+import { empresaDaOperacao } from "@/lib/cadastros-empresa";
+
+interface LancamentoFinanceiro {
+  id: string;
+  empresa_id: string;
+  subaba: "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao";
+  titulo: string;
+  categoria: string;
+  descricao: string;
+  valor: number;
+  data: string;
+  status: "pendente" | "pago";
+  autex: string | null;
+  detalhes: {
+    salario_base?: number;
+    inss?: number;
+    fgts?: number;
+    descontos?: number;
+    adicionais?: number;
+    valor_liquido?: number;
+    cargo?: string;
+    cpf?: string;
+    email?: string;
+    pix?: string;
+    vestuario?: string;
+    calcado?: string;
+    data_admissao?: string;
+    data_nascimento?: string;
+    dia_quinzena?: string;
+    dia_pagamento?: string;
+    status?: "ativo" | "demitido";
+    data_demissao?: string;
+    tipo_demissao?: string;
+    motivo_demissao?: string;
+    faltas_injustificadas?: number;
+    desconto_faltas_dsr?: number;
+    presenca_diaria?: Record<string, "presente" | "meio_dia" | "falta" | "falta_justificada">;
+    quantidade?: number;
+    valor_unitario?: number;
+    fornecedor?: string;
+    volume_m3?: number;
+  };
+  criado_em: string;
+}
+
+export function FinanceiroPagina() {
+  const { session, empresaId, isSuperAdmin, papel } = useAuth();
+  const somenteLeitura = papel === "gerente_escritorio";
+  const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
+  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [subabaAtiva, setSubabaAtiva] = useState<
+    "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal"
+  >("funcionarios");
+
+  // Filtros
+  const [mesAno, setMesAno] = useState(new Date().toISOString().slice(0, 7));
+  const [filtroStatus, setFiltroStatus] = useState<"todos" | "pendente" | "pago">("todos");
+  const [filtroColabStatus, setFiltroColabStatus] = useState<"ativo" | "demitido" | "todos">("ativo");
+  const [busca, setBusca] = useState("");
+
+  // Modais
+  const [modalAberto, setModalAberto] = useState(false);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [reciboAberto, setReciboAberto] = useState(false);
+  const [funcionarioRecibo, setFuncionarioRecibo] = useState<LancamentoFinanceiro | null>(null);
+
+  const [demissaoAberto, setDemissaoAberto] = useState(false);
+  const [funcionarioDemissao, setFuncionarioDemissao] = useState<LancamentoFinanceiro | null>(null);
+  const [dataDemissao, setDataDemissao] = useState(new Date().toISOString().split("T")[0]);
+  const [tipoDemissao, setTipoDemissao] = useState("Sem justa causa");
+  const [motivoDemissao, setMotivoDemissao] = useState("");
+
+  // Form campos gerais
+  const [titulo, setTitulo] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [descricao, setDescricao] = useState("");
+  const [valor, setValor] = useState("");
+  const [data, setData] = useState(new Date().toISOString().split("T")[0]);
+  const [status, setStatus] = useState<"pendente" | "pago">("pendente");
+  const [autex, setAutex] = useState("");
+
+  // Detalhes Colaboradores
+  const [salarioBase, setSalarioBase] = useState("");
+  const [cargoFunc, setCargoFunc] = useState("Cortador");
+  const [cpfFunc, setCpfFunc] = useState("");
+  const [emailFunc, setEmailFunc] = useState("");
+  const [pixFunc, setPixFunc] = useState("");
+  const [vestuarioFunc, setVestuarioFunc] = useState("M");
+  const [calcadoFunc, setCalcadoFunc] = useState("42");
+  const [admissaoFunc, setAdmissaoFunc] = useState(new Date().toISOString().split("T")[0]);
+  const [nascimentoFunc, setNascimentoFunc] = useState("");
+  const [diaQuinzena, setDiaQuinzena] = useState("15");
+  const [diaPagamento, setDiaPagamento] = useState("30");
+  const [descontos, setDescontos] = useState("0");
+  const [adicionais, setAdicionais] = useState("0");
+  const [faltasInjustificadas, setFaltasInjustificadas] = useState("0");
+
+  // Detalhes Insumos
+  const [quantidade, setQuantidade] = useState("1");
+  const [valorUnitario, setValorUnitario] = useState("");
+  const [fornecedor, setFornecedor] = useState("");
+  const [volumeM3, setVolumeM3] = useState("");
+
+  function calcularINSS(salario: number): number {
+    if (salario <= 0) return 0;
+    const faixas = [
+      { limite: 1412.00, aliq: 0.075 },
+      { limite: 2666.68, aliq: 0.09 },
+      { limite: 4000.03, aliq: 0.12 },
+      { limite: 7786.02, aliq: 0.14 },
+    ];
+    let inss = 0;
+    let anterior = 0;
+    for (const f of faixas) {
+      if (salario > anterior) {
+        const baseFaixa = Math.min(salario, f.limite) - anterior;
+        inss += baseFaixa * f.aliq;
+        anterior = f.limite;
+      } else {
+        break;
+      }
+    }
+    if (salario > 7786.02) inss = 908.85;
+    return Math.round(inss * 100) / 100;
+  }
+
+  useEffect(() => {
+    if (subabaAtiva === "insumos") {
+      const q = parseFloat(quantidade) || 0;
+      const vu = parseFloat(valorUnitario) || 0;
+      if (q > 0 && vu > 0) {
+        setValor((q * vu).toFixed(2));
+      }
+    }
+  }, [quantidade, valorUnitario, subabaAtiva]);
+
+  useEffect(() => {
+    if (subabaAtiva === "funcionarios") {
+      const sb = parseFloat(salarioBase) || 0;
+      const ad = parseFloat(adicionais) || 0;
+      const desc = parseFloat(descontos) || 0;
+      const faltas = parseInt(faltasInjustificadas) || 0;
+      const valorDia = sb > 0 ? sb / 30 : 0;
+      const descontoFaltasDsr = faltas * valorDia * 2;
+      const inssCalc = calcularINSS(sb);
+      const liquido = sb + ad - inssCalc - desc - descontoFaltasDsr;
+      if (liquido >= 0) {
+        setValor(liquido.toFixed(2));
+      }
+    }
+  }, [salarioBase, adicionais, descontos, faltasInjustificadas, subabaAtiva]);
+
+  async function carregar() {
+    if (!empresa) {
+      setLoading(false);
+      setLancamentos([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data: dados, error } = await supabase
+        .from("financeiro_lancamentos" as any)
+        .select("*")
+        .eq("empresa_id", empresa)
+        .order("data", { ascending: false });
+      if (error) {
+        console.warn(error.message);
+        setLancamentos([]);
+      } else {
+        setLancamentos((dados as unknown as LancamentoFinanceiro[]) ?? []);
+      }
+    } catch (err) {
+      console.warn(err);
+      setLancamentos([]);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    void carregar();
+  }, [empresa]);
+
+  function abrirNovo() {
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    setEditandoId(null);
+    setTitulo(subabaAtiva === "funcionarios" ? "Colaborador / Salário" : "");
+    setCategoria(
+      subabaAtiva === "funcionarios" ? "Salário" :
+      subabaAtiva === "manejos" ? "Corte e Inventário" :
+      subabaAtiva === "insumos" ? "Óleo Diesel" :
+      subabaAtiva === "despesas" ? "Manutenção" : "Frete"
+    );
+    setDescricao("");
+    setValor("");
+    setData(new Date().toISOString().split("T")[0]);
+    setStatus("pendente");
+    setAutex("");
+    setSalarioBase("");
+    setCargoFunc("Cortador");
+    setCpfFunc("");
+    setEmailFunc("");
+    setPixFunc("");
+    setVestuarioFunc("M");
+    setCalcadoFunc("42");
+    setAdmissaoFunc(new Date().toISOString().split("T")[0]);
+    setNascimentoFunc("");
+    setDiaQuinzena("15");
+    setDiaPagamento("30");
+    setDescontos("0");
+    setAdicionais("0");
+    setFaltasInjustificadas("0");
+    setQuantidade("1");
+    setValorUnitario("");
+    setFornecedor("");
+    setVolumeM3("");
+    setModalAberto(true);
+  }
+
+  function abrirEditar(item: LancamentoFinanceiro) {
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    setEditandoId(item.id);
+    setSubabaAtiva(item.subaba as any);
+    setTitulo(item.titulo);
+    setCategoria(item.categoria || "");
+    setDescricao(item.descricao || "");
+    setValor(item.valor.toString());
+    setData(item.data);
+    setStatus(item.status);
+    setAutex(item.autex || "");
+    setSalarioBase(item.detalhes?.salario_base?.toString() || "");
+    setCargoFunc(item.detalhes?.cargo || "Cortador");
+    setCpfFunc(item.detalhes?.cpf || "");
+    setEmailFunc(item.detalhes?.email || "");
+    setPixFunc(item.detalhes?.pix || "");
+    setVestuarioFunc(item.detalhes?.vestuario || "M");
+    setCalcadoFunc(item.detalhes?.calcado || "42");
+    setAdmissaoFunc(item.detalhes?.data_admissao || "");
+    setNascimentoFunc(item.detalhes?.data_nascimento || "");
+    setDiaQuinzena(item.detalhes?.dia_quinzena || "15");
+    setDiaPagamento(item.detalhes?.dia_pagamento || "30");
+    setDescontos(item.detalhes?.descontos?.toString() || "0");
+    setAdicionais(item.detalhes?.adicionais?.toString() || "0");
+    setFaltasInjustificadas(item.detalhes?.faltas_injustificadas?.toString() || "0");
+    setQuantidade(item.detalhes?.quantidade?.toString() || "1");
+    setValorUnitario(item.detalhes?.valor_unitario?.toString() || "");
+    setFornecedor(item.detalhes?.fornecedor || "");
+    setVolumeM3(item.detalhes?.volume_m3?.toString() || "");
+    setModalAberto(true);
+  }
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    if (!empresa) {
+      toast.error("Selecione uma empresa.");
+      return;
+    }
+    const numValor = parseFloat(valor);
+    if (isNaN(numValor) || numValor < 0) {
+      toast.error("Informe um valor válido.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const sb = parseFloat(salarioBase) || 0;
+      const inssCalc = calcularINSS(sb);
+      const fgtsCalc = Math.round(sb * 0.08 * 100) / 100;
+      const ad = parseFloat(adicionais) || 0;
+      const desc = parseFloat(descontos) || 0;
+      const faltas = parseInt(faltasInjustificadas) || 0;
+      const valorDia = sb > 0 ? sb / 30 : 0;
+      const descontoFaltasDsr = faltas * valorDia * 2;
+      const liquido = sb > 0 ? (sb + ad - inssCalc - desc - descontoFaltasDsr) : numValor;
+
+      const payload = {
+        empresa_id: empresa,
+        subaba: subabaAtiva === "relatorio_mensal" ? "funcionarios" : subabaAtiva,
+        titulo: titulo.trim() || (subabaAtiva === "funcionarios" ? "Colaborador" : "Lançamento"),
+        categoria: categoria.trim() || "Geral",
+        descricao: descricao.trim(),
+        valor: liquido,
+        data,
+        status,
+        autex: autex.trim() || null,
+        detalhes: subabaAtiva === "funcionarios" ? {
+          salario_base: sb,
+          inss: inssCalc,
+          fgts: fgtsCalc,
+          descontos: desc,
+          adicionais: ad,
+          valor_liquido: liquido,
+          cargo: cargoFunc,
+          cpf: cpfFunc.trim(),
+          email: emailFunc.trim(),
+          pix: pixFunc.trim(),
+          vestuario: vestuarioFunc,
+          calcado: calcadoFunc,
+          data_admissao: admissaoFunc,
+          data_nascimento: nascimentoFunc,
+          dia_quinzena: diaQuinzena,
+          dia_pagamento: diaPagamento,
+          status: "ativo",
+          faltas_injustificadas: faltas,
+          desconto_faltas_dsr: descontoFaltasDsr,
+        } : {
+          quantidade: parseFloat(quantidade) || 1,
+          valor_unitario: parseFloat(valorUnitario) || 0,
+          fornecedor: fornecedor.trim(),
+          volume_m3: parseFloat(volumeM3) || 0,
+        },
+      };
+
+      if (editandoId) {
+        const { error } = await supabase
+          .from("financeiro_lancamentos" as any)
+          .update(payload)
+          .eq("id", editandoId);
+        if (error) throw error;
+        toast.success("Lançamento atualizado com sucesso!");
+      } else {
+        const { error } = await supabase
+          .from("financeiro_lancamentos" as any)
+          .insert(payload);
+        if (error) throw error;
+        toast.success("Lançamento cadastrado com sucesso!");
+      }
+
+      setModalAberto(false);
+      void carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao salvar lançamento.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function excluir(id: string) {
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    if (!confirm("Tem certeza que deseja excluir este lançamento?")) return;
+    const { error } = await supabase
+      .from("financeiro_lancamentos" as any)
+      .delete()
+      .eq("id", id);
+    if (error) {
+      toast.error("Erro ao excluir: " + error.message);
+    } else {
+      toast.success("Lançamento excluído.");
+      void carregar();
+    }
+  }
+
+  async function confirmarDemissao() {
+    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    if (!funcionarioDemissao) return;
+    const novosDetalhes = {
+      ...funcionarioDemissao.detalhes,
+      status: "demitido" as const,
+      data_demissao: dataDemissao,
+      tipo_demissao: tipoDemissao,
+      motivo_demissao: motivoDemissao.trim(),
+    };
+    const { error } = await supabase
+      .from("financeiro_lancamentos" as any)
+      .update({ detalhes: novosDetalhes })
+      .eq("id", funcionarioDemissao.id);
+    if (error) {
+      toast.error("Erro ao registrar demissão: " + error.message);
+    } else {
+      toast.success("Demissão registrada com sucesso.");
+      setDemissaoAberto(false);
+      setFuncionarioDemissao(null);
+      void carregar();
+    }
+  }
+
+  // Filtragem
+  const filtrados = lancamentos.filter((l) => {
+    if (subabaAtiva !== "relatorio_mensal" && l.subaba !== subabaAtiva) return false;
+    if (subabaAtiva === "funcionarios") {
+      const st = l.detalhes?.status || "ativo";
+      if (filtroColabStatus !== "todos" && st !== filtroColabStatus) return false;
+    }
+    if (filtroStatus !== "todos" && l.status !== filtroStatus) return false;
+    if (mesAno && !l.data.startsWith(mesAno)) return false;
+    if (busca.trim()) {
+      const q = busca.toLowerCase();
+      return l.titulo.toLowerCase().includes(q) || l.categoria.toLowerCase().includes(q) || l.descricao.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const totalGeral = filtrados.reduce((acc, l) => acc + Number(l.valor || 0), 0);
+  const colaboradoresAtivos = lancamentos.filter((l) => l.subaba === "funcionarios" && l.detalhes?.status !== "demitido");
+  const folhaTotalAtiva = colaboradoresAtivos.reduce((acc, c) => acc + Number(c.detalhes?.salario_base || c.valor || 0), 0);
+
+  // Provisões mensais
+  const provisaoFgts = Math.round(folhaTotalAtiva * 0.08 * 100) / 100;
+  const provisao13 = Math.round((folhaTotalAtiva / 12) * 100) / 100;
+  const provisaoFerias = Math.round((folhaTotalAtiva / 12) * 100) / 100;
+  const provisaoTercoFerias = Math.round((provisaoFerias / 3) * 100) / 100;
+  const totalEncargos = provisaoFgts + provisao13 + provisaoFerias + provisaoTercoFerias;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold uppercase">Módulo Financeiro</h1>
+          <p className="text-sm text-muted-foreground">Gestão de colaboradores, custos operacionais e relatórios mensais</p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="month"
+            aria-label="Mês do relatório financeiro"
+            className="h-10 rounded-md border px-3 text-sm bg-background"
+            value={mesAno}
+            onChange={(e) => setMesAno(e.target.value)}
+          />
+          <Button onClick={abrirNovo} disabled={somenteLeitura} className="bg-green-600 hover:bg-green-700 text-white font-semibold">
+            <Plus className="size-4 mr-1.5" /> Novo Lançamento
+          </Button>
+        </div>
+      </div>
+
+      {/* Sub-abas */}
+      <div className="flex flex-wrap gap-1 bg-muted p-1 rounded-xl">
+        {[
+          { key: "funcionarios", label: "Colaboradores", icon: Users },
+          { key: "manejos", label: "Manejos", icon: TreePine },
+          { key: "insumos", label: "Insumos", icon: Wrench },
+          { key: "despesas", label: "Despesas", icon: Receipt },
+          { key: "exploracao", label: "Exploração", icon: Truck },
+          { key: "relatorio_mensal", label: "Relatório Mensal", icon: FileText },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const ativo = subabaAtiva === tab.key;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setSubabaAtiva(tab.key as any)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                ativo ? "bg-background text-foreground shadow-sm font-semibold" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="size-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filtros secundários */}
+      <div className="bg-card border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap flex-1">
+          <Input
+            aria-label="Buscar lançamentos"
+            placeholder="Buscar por título, categoria ou descrição…"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            className="max-w-xs h-9"
+          />
+          {subabaAtiva === "funcionarios" && (
+            <select
+              aria-label="Status do colaborador"
+              className="h-9 rounded-md border px-3 text-sm bg-background"
+              value={filtroColabStatus}
+              onChange={(e) => setFiltroColabStatus(e.target.value as any)}
+            >
+              <option value="ativo">Ativos</option>
+              <option value="demitido">Demitidos</option>
+              <option value="todos">Todos colaboradores</option>
+            </select>
+          )}
+          <select
+            aria-label="Status de pagamento"
+            className="h-9 rounded-md border px-3 text-sm bg-background"
+            value={filtroStatus}
+            onChange={(e) => setFiltroStatus(e.target.value as any)}
+          >
+            <option value="todos">Todos os status</option>
+            <option value="pendente">Pendentes</option>
+            <option value="pago">Pagos</option>
+          </select>
+        </div>
+        <div className="text-right text-sm font-semibold">
+          Total Filtrado: <span className="text-primary text-base">R$ {totalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+        </div>
+      </div>
+
+      {!empresa && <p className="text-sm text-destructive">Selecione uma empresa no topo para gerenciar o financeiro.</p>}
+
+      {/* Relatório Mensal View */}
+      {subabaAtiva === "relatorio_mensal" && empresa && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Folha & Salários Ativos</CardTitle></CardHeader>
+              <CardContent><div className="text-2xl font-bold">R$ {folhaTotalAtiva.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div></CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Provisão Encargos (Mês)</CardTitle></CardHeader>
+              <CardContent><div className="text-2xl font-bold text-amber-600">R$ {totalEncargos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div></CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Despesas Lançadas</CardTitle></CardHeader>
+              <CardContent><div className="text-2xl font-bold text-destructive">R$ {totalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div></CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Custo Consolidado</CardTitle></CardHeader>
+              <CardContent><div className="text-2xl font-bold text-primary">R$ {(totalGeral + totalEncargos).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div></CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg uppercase">Provisão de Encargos Trabalhistas (Estimativa Mensal)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex justify-between py-1 border-b"><span>FGTS Mensal (8% sobre folha)</span><strong>R$ {provisaoFgts.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></div>
+              <div className="flex justify-between py-1 border-b"><span>Provisão 13º Salário (1/12 avos)</span><strong>R$ {provisao13.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></div>
+              <div className="flex justify-between py-1 border-b"><span>Provisão Férias (1/12 avos)</span><strong>R$ {provisaoFerias.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></div>
+              <div className="flex justify-between py-1 border-b"><span>1/3 Constitucional de Férias</span><strong>R$ {provisaoTercoFerias.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></div>
+              <div className="flex justify-between py-2 text-base font-bold text-primary"><span>Total de Encargos e Provisões</span><span>R$ {totalEncargos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Lista de Lançamentos / Colaboradores */}
+      {subabaAtiva !== "relatorio_mensal" && (
+        <div className="bg-card border rounded-xl divide-y">
+          {filtrados.map((item) => {
+            const isColab = item.subaba === "funcionarios";
+            const det = item.detalhes || {};
+            const isDemitido = det.status === "demitido";
+            return (
+              <div key={item.id} className={`p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 ${isDemitido ? "opacity-60 bg-muted/30" : ""}`}>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-base">{item.titulo}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded uppercase font-semibold ${item.status === "pago" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                      {item.status}
+                    </span>
+                    {isDemitido && <span className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive font-semibold">Demitido</span>}
+                  </div>
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-3">
+                    <span>Categoria: <strong>{item.categoria}</strong></span>
+                    <span>Data: <strong>{item.data}</strong></span>
+                    {isColab && det.cargo && <span>Cargo: <strong>{det.cargo}</strong></span>}
+                    {isColab && det.pix && <span>PIX: <strong>{det.pix}</strong></span>}
+                  </div>
+                  {item.descricao && <p className="text-sm">{item.descricao}</p>}
+                </div>
+
+                <div className="flex items-center gap-4 justify-between md:justify-end">
+                  <div className="text-right">
+                    <div className="font-display text-xl font-bold text-primary">R$ {Number(item.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>
+                    {isColab && det.salario_base && <div className="text-xs text-muted-foreground">Base: R$ {Number(det.salario_base).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {isColab && !isDemitido && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => { setFuncionarioRecibo(item); setReciboAberto(true); }}>
+                          <Printer className="size-4 mr-1" /> Recibo
+                        </Button>
+                        <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10" onClick={() => { setFuncionarioDemissao(item); setDataDemissao(new Date().toISOString().split("T")[0]); setDemissaoAberto(true); }}>
+                          <UserX className="size-4" />
+                        </Button>
+                      </>
+                    )}
+                    <Button size="icon" variant="ghost" onClick={() => abrirEditar(item)}>
+                      <Edit3 className="size-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => excluir(item.id)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {!filtrados.length && !loading && (
+            <div className="p-8 text-center text-sm text-muted-foreground">Nenhum registro encontrado nesta aba.</div>
+          )}
+        </div>
+      )}
+
+      {/* Modal Novo / Editar */}
+      {modalAberto && (
+        <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4 overflow-y-auto">
+          <div className="bg-background rounded-xl p-6 max-w-lg w-full space-y-4 shadow-xl my-8">
+            <h2 className="text-xl font-bold uppercase">{editandoId ? "Editar Lançamento" : `Novo Lançamento — ${subabaAtiva}`}</h2>
+            <form onSubmit={salvar} className="space-y-4">
+              <div className="space-y-1">
+                <Label>Título / Nome</Label>
+                <Input aria-label="Título ou Nome" value={titulo} onChange={(e) => setTitulo(e.target.value)} required placeholder="Ex.: Salário João da Silva / Compra Diesel" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label>Categoria</Label>
+                  <Input aria-label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: Salário / Manutenção" />
+                </div>
+                <div className="space-y-1">
+                  <Label>Data</Label>
+                  <Input aria-label="Data do lançamento" type="date" value={data} onChange={(e) => setData(e.target.value)} required />
+                </div>
+              </div>
+
+              {subabaAtiva === "funcionarios" && (
+                <div className="space-y-3 border-t pt-3">
+                  <h3 className="font-semibold text-sm">Dados do Colaborador & Salário</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label>Cargo / Função</Label>
+                      <select aria-label="Cargo ou função" className="h-10 w-full rounded-md border px-2 text-sm bg-background" value={cargoFunc} onChange={(e) => setCargoFunc(e.target.value)}>
+                        <option value="Cortador">Cortador</option>
+                        <option value="Tratorista">Tratorista</option>
+                        <option value="Romaneador">Romaneador</option>
+                        <option value="Motorista">Motorista</option>
+                        <option value="Gerente de pátio">Gerente de pátio</option>
+                        <option value="Gerente de escritório">Gerente de escritório</option>
+                        <option value="Engenheiro Florestal">Engenheiro Florestal</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Salário Base (R$)</Label>
+                      <Input aria-label="Salário Base em reais" type="number" step="0.01" value={salarioBase} onChange={(e) => setSalarioBase(e.target.value)} placeholder="0.00" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label>CPF</Label>
+                      <Input aria-label="CPF do colaborador" value={cpfFunc} onChange={(e) => setCpfFunc(e.target.value)} placeholder="000.000.000-00" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Chave PIX</Label>
+                      <Input aria-label="Chave PIX" value={pixFunc} onChange={(e) => setPixFunc(e.target.value)} placeholder="CPF, e-mail ou telefone" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <Label>Vestuário</Label>
+                      <Input aria-label="Vestuário" value={vestuarioFunc} onChange={(e) => setVestuarioFunc(e.target.value)} placeholder="Ex.: G" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Calçado</Label>
+                      <Input aria-label="Calçado" value={calcadoFunc} onChange={(e) => setCalcadoFunc(e.target.value)} placeholder="Ex.: 42" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Admissão</Label>
+                      <Input aria-label="Data de admissão" type="date" value={admissaoFunc} onChange={(e) => setAdmissaoFunc(e.target.value)} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <Label>Faltas Injustificadas</Label>
+                      <Input aria-label="Faltas injustificadas" type="number" min="0" value={faltasInjustificadas} onChange={(e) => setFaltasInjustificadas(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Adicionais / Prêmios</Label>
+                      <Input aria-label="Adicionais ou Prêmios" type="number" step="0.01" value={adicionais} onChange={(e) => setAdicionais(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Outros Descontos</Label>
+                      <Input aria-label="Outros descontos" type="number" step="0.01" value={descontos} onChange={(e) => setDescontos(e.target.value)} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {subabaAtiva === "insumos" && (
+                <div className="space-y-3 border-t pt-3">
+                  <h3 className="font-semibold text-sm">Detalhes da Compra de Insumos</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label>Quantidade</Label>
+                      <Input aria-label="Quantidade" type="number" step="0.01" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Valor Unitário (R$)</Label>
+                      <Input aria-label="Valor unitário" type="number" step="0.01" value={valorUnitario} onChange={(e) => setValorUnitario(e.target.value)} placeholder="0.00" />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Fornecedor</Label>
+                    <Input aria-label="Fornecedor" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} placeholder="Nome do fornecedor" />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label>Valor Total (R$)</Label>
+                <Input aria-label="Valor total em reais" type="number" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} required placeholder="0.00" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label>Status</Label>
+                  <select aria-label="Status do lançamento" className="h-10 w-full rounded-md border px-3 text-sm bg-background" value={status} onChange={(e) => setStatus(e.target.value as any)}>
+                    <option value="pendente">Pendente</option>
+                    <option value="pago">Pago</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label>AUTEX / Fazenda (Opcional)</Label>
+                  <Input aria-label="AUTEX ou Fazenda opcional" value={autex} onChange={(e) => setAutex(e.target.value)} placeholder="Nº da AUTEX" />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>Descrição / Observações</Label>
+                <textarea aria-label="Descrição ou observações" className="w-full rounded-md border bg-background p-2 text-sm min-h-20" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Detalhes adicionais…" />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setModalAberto(false)}>Cancelar</Button>
+                <Button type="submit" disabled={busy || somenteLeitura}>{busy ? "Salvando…" : "Salvar Lançamento"}</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Demissão */}
+      {demissaoAberto && funcionarioDemissao && (
+        <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4">
+          <div className="bg-background rounded-xl p-6 max-w-md w-full space-y-4 shadow-xl">
+            <h2 className="text-xl font-bold uppercase">Registrar Demissão — {funcionarioDemissao.titulo}</h2>
+            <div className="space-y-3 text-sm">
+              <div className="space-y-1">
+                <Label>Data da Demissão</Label>
+                <Input aria-label="Data da demissão" type="date" value={dataDemissao} onChange={(e) => setDataDemissao(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Tipo de Rescisão</Label>
+                <select aria-label="Tipo de rescisão" className="h-10 w-full rounded-md border px-2 text-sm bg-background" value={tipoDemissao} onChange={(e) => setTipoDemissao(e.target.value)}>
+                  <option value="Sem justa causa">Sem justa causa</option>
+                  <option value="Pedido de demissão">Pedido de demissão</option>
+                  <option value="Término de contrato de experiência">Término de contrato de experiência</option>
+                  <option value="Justa causa">Justa causa</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label>Observação / Motivo</Label>
+                <textarea aria-label="Observação ou motivo da demissão" className="w-full rounded-md border bg-background p-2 text-sm" value={motivoDemissao} onChange={(e) => setMotivoDemissao(e.target.value)} placeholder="Motivo do desligamento…" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setDemissaoAberto(false)}>Cancelar</Button>
+              <Button variant="destructive" onClick={confirmarDemissao}>Confirmar Desligamento</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Recibo de Pagamento */}
+      {reciboAberto && funcionarioRecibo && (
+        <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4 overflow-y-auto">
+          <div className="bg-white text-black rounded-xl p-8 max-w-xl w-full space-y-6 shadow-2xl my-8">
+            <div className="text-center border-b pb-4">
+              <h2 className="text-xl font-bold uppercase">Recibo de Pagamento / contracheque</h2>
+              <p className="text-xs text-gray-600">Gestor Florestal — Controle Trabalhista</p>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between"><span>Colaborador:</span><strong>{funcionarioRecibo.titulo}</strong></div>
+              <div className="flex justify-between"><span>CPF:</span><strong>{funcionarioRecibo.detalhes?.cpf || "Não informado"}</strong></div>
+              <div className="flex justify-between"><span>Cargo:</span><strong>{funcionarioRecibo.detalhes?.cargo || "Colaborador"}</strong></div>
+              <div className="flex justify-between"><span>Chave PIX:</span><strong>{funcionarioRecibo.detalhes?.pix || "Não informada"}</strong></div>
+              <div className="flex justify-between"><span>Data Pagamento:</span><strong>{funcionarioRecibo.data}</strong></div>
+            </div>
+            <div className="border rounded-lg p-4 space-y-2 text-sm bg-gray-50">
+              <div className="flex justify-between"><span>Salário Base:</span><span>R$ {Number(funcionarioRecibo.detalhes?.salario_base || funcionarioRecibo.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between"><span>Adicionais / Prêmios:</span><span>+ R$ {Number(funcionarioRecibo.detalhes?.adicionais || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between text-red-600"><span>Desconto INSS (Progressivo):</span><span>- R$ {Number(funcionarioRecibo.detalhes?.inss || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between text-red-600"><span>Desconto Faltas & DSR:</span><span>- R$ {Number(funcionarioRecibo.detalhes?.desconto_faltas_dsr || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between text-red-600"><span>Outros Descontos / Vales:</span><span>- R$ {Number(funcionarioRecibo.detalhes?.descontos || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+              <div className="border-t pt-2 flex justify-between font-bold text-base text-green-700"><span>Valor Líquido a Pagar:</span><span>R$ {Number(funcionarioRecibo.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>
+            </div>
+            <div className="pt-12 text-center space-y-1">
+              <div className="border-t border-black w-64 mx-auto pt-1"></div>
+              <p className="text-xs font-semibold">{funcionarioRecibo.titulo}</p>
+              <p className="text-[10px] text-gray-500">Assinatura do Colaborador</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-4 no-print">
+              <Button variant="outline" onClick={() => window.print()}><Printer className="size-4 mr-1" /> Imprimir</Button>
+              <Button onClick={() => setReciboAberto(false)}>Fechar</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

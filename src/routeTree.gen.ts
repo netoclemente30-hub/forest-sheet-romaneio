@@ -18,6 +18,7 @@ import { Route as EngenheiroRouteImport } from './routes/engenheiro'
 import { Route as EntradaRouteImport } from './routes/entrada'
 import { Route as EtiquetasRouteImport } from './routes/etiquetas'
 import { Route as ExplanadasRouteImport } from './routes/explanadas'
+import { Route as FinanceiroRouteImport } from './routes/financeiro'
 import { Route as FiscalRouteImport } from './routes/fiscal'
 import { Route as ImportarRouteImport } from './routes/importar'
 import { Route as PresencaRouteImport } from './routes/presenca'
@@ -80,6 +81,11 @@ const EtiquetasRoute = EtiquetasRouteImport.update({
 const ExplanadasRoute = ExplanadasRouteImport.update({
   id: '/explanadas',
   path: '/explanadas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceiroRoute = FinanceiroRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FiscalRoute = FiscalRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/entrada': typeof EntradaRoute
   '/etiquetas': typeof EtiquetasRoute
   '/explanadas': typeof ExplanadasRoute
+  '/financeiro': typeof FinanceiroRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
   '/presenca': typeof PresencaRoute
@@ -212,6 +219,7 @@ export interface FileRoutesByTo {
   '/entrada': typeof EntradaRoute
   '/etiquetas': typeof EtiquetasRoute
   '/explanadas': typeof ExplanadasRoute
+  '/financeiro': typeof FinanceiroRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
   '/presenca': typeof PresencaRoute
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/entrada': typeof EntradaRoute
   '/etiquetas': typeof EtiquetasRoute
   '/explanadas': typeof ExplanadasRoute
+  '/financeiro': typeof FinanceiroRoute
   '/fiscal': typeof FiscalRoute
   '/importar': typeof ImportarRoute
   '/presenca': typeof PresencaRoute
@@ -273,6 +282,7 @@ export interface FileRouteTypes {
     | '/entrada'
     | '/etiquetas'
     | '/explanadas'
+    | '/financeiro'
     | '/fiscal'
     | '/importar'
     | '/presenca'
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | '/entrada'
     | '/etiquetas'
     | '/explanadas'
+    | '/financeiro'
     | '/fiscal'
     | '/importar'
     | '/presenca'
@@ -330,6 +341,7 @@ export interface FileRouteTypes {
     | '/entrada'
     | '/etiquetas'
     | '/explanadas'
+    | '/financeiro'
     | '/fiscal'
     | '/importar'
     | '/presenca'
@@ -360,6 +372,7 @@ export interface RootRouteChildren {
   EntradaRoute: typeof EntradaRoute
   EtiquetasRoute: typeof EtiquetasRoute
   ExplanadasRoute: typeof ExplanadasRoute
+  FinanceiroRoute: typeof FinanceiroRoute
   FiscalRoute: typeof FiscalRoute
   ImportarRoute: typeof ImportarRoute
   PresencaRoute: typeof PresencaRoute
@@ -441,6 +454,13 @@ declare module '@tanstack/react-router' {
       path: '/explanadas'
       fullPath: '/explanadas'
       preLoaderRoute: typeof ExplanadasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financeiro': {
+      id: '/financeiro'
+      path: '/financeiro'
+      fullPath: '/financeiro'
+      preLoaderRoute: typeof FinanceiroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/fiscal': {
@@ -594,6 +614,7 @@ const rootRouteChildren: RootRouteChildren = {
   EntradaRoute: EntradaRoute,
   EtiquetasRoute: EtiquetasRoute,
   ExplanadasRoute: ExplanadasRoute,
+  FinanceiroRoute: FinanceiroRoute,
   FiscalRoute: FiscalRoute,
   ImportarRoute: ImportarRoute,
   PresencaRoute: PresencaRoute,
