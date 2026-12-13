@@ -8,6 +8,7 @@ import { getEmpresaAtiva } from "@/lib/empresa";
 import { empresaDaOperacao } from "@/lib/cadastros-empresa";
 
 export const Route = createFileRoute("/presenca")({
+  staticData: { sitemap: false },
   component: PresencaPage,
 });
 
