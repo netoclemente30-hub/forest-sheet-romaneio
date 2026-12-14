@@ -96,7 +96,7 @@ CREATE POLICY presencas_diarias_ler ON public.presencas_diarias FOR SELECT TO au
 CREATE POLICY presencas_diarias_registrar ON public.presencas_diarias FOR INSERT TO authenticated
   WITH CHECK (registrado_por = auth.uid() AND public.pode_registrar_presenca(empresa_id));
 CREATE POLICY presencas_diarias_corrigir ON public.presencas_diarias FOR UPDATE TO authenticated
-  USING (registrado_por = auth.uid() AND public.pode_registrar_presenca(empresa_id))
+  USING (public.pode_registrar_presenca(empresa_id))
   WITH CHECK (registrado_por = auth.uid() AND public.pode_registrar_presenca(empresa_id));
 
 -- Continua restringindo acesso mesmo se houver outras políticas permissivas.
