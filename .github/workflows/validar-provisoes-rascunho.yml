@@ -1,0 +1,16 @@
+name: Validar provisões gerenciais
+on:
+  pull_request:
+    branches: [main]
+    paths: ["src/lib/provisoes-gerenciais*", ".github/workflows/validar-provisoes-rascunho.yml"]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test src/lib/provisoes-gerenciais.test.ts
+      - run: bun run build
