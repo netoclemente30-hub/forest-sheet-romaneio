@@ -186,7 +186,7 @@ function Detalhe() {
         <div className="text-sm opacity-80">{r.qtd_toras} toras · volume físico</div>
         <div className="mt-3 text-sm"><b>Descrição da Rota</b><p className="whitespace-pre-wrap break-words">{r.descricao_rota || 'Não informada'}</p></div>
       </div>
-      {rotaPermitida(papel, "/fiscal") && r.empresa_id && <NotaFiscalRomaneio empresa={r.empresa_id} id={r.id} />}
+      {rotaPermitida(papel, "/fiscal") && r.empresa_id && <NotaFiscalRomaneio empresa={r.empresa_id} id={r.id} podeEditarDof={!consulta} />}
       {consulta && <p className="text-sm text-muted-foreground">Consulta do romaneio da tora · somente leitura</p>}
       {!consulta && <><CopiarDof cab={r} itens={itens} /><div className="flex flex-wrap gap-2">
         <Button className="flex-1 h-12" onClick={() => void gerarPdf(r, itens).catch(e => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><FileDown /> Baixar PDF</Button>

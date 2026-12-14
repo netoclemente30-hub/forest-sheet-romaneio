@@ -1,3 +1,5 @@
+import { consultarDofs } from "@/lib/dof-romaneio-data";
+import { dofDaTora, projetarDofs } from "@/lib/dof-romaneio";
 import { pode } from "@/lib/funcoes";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -79,6 +81,14 @@ function Serraria() {
   const podeOperar = pode(papel, "serraria_operar");
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const pendentes = useFilaOffline();
+  const dofs = useQuery({ queryKey: ["dofs", empresa], queryFn: () => consultarDofs(empresa!), enabled: !!empresa, networkMode: "always" });
+  const dofsEmpresa = useMemo(() => empresa ? projetarDofs(dofs.data?.dados ?? [], pendentes.itens, empresa) : [], [dofs.data, pendentes.itens, empresa]);
+  const textoDof = (t: Tora) => {
+    if (!t.romaneio_id) return "DOF: romaneio não vinculado";
+    if (dofs.isError || !dofs.data?.disponivel) return "DOF indisponível neste aparelho";
+    const d = dofDaTora(dofsEmpresa, t.empresa_id, t.romaneio_id);
+    return d ? `DOF: ${d.numero}${d.erro ? " · erro de sincronização" : d.pendente ? " · pendente de sincronização" : ""}` : "DOF não informado";
+  };
   const estoque = useMemo(() => empresa
     ? estoqueComFila((toras.data ?? []).filter((t) => t.empresa_id === empresa), pendentes.itens, empresa)
         .filter((t) => t.empresa_id === empresa)
@@ -192,6 +202,7 @@ function Serraria() {
             <div className="font-display text-xl font-bold w-14">{t.plaqueta}</div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold leading-snug">{t.especie}</div>
+              <div className="text-xs text-muted-foreground">{textoDof(t)}</div>
               <div className="text-xs text-muted-foreground">Árv. {t.arvore} · Sec. {t.secao ?? "–"} · AUTEX {t.autex ?? "—"} · {nomePatio(t)}{t.serrada_em && ` · serrada ${new Date(t.serrada_em).toLocaleDateString("pt-BR")}`}</div>
               {modo === "comercial" && <TextoMedidaComercial tora={t} classe="text-xs text-muted-foreground" />}
             </div>
@@ -230,6 +241,7 @@ function Serraria() {
               <p className="text-xl font-semibold break-words">{aberta.especie}</p>
               <p className="text-sm text-muted-foreground italic">{aberta.nome_cientifico}</p>
               <p className="text-sm break-words">AUTEX {aberta.autex ?? "—"}</p>
+              <p className="text-sm break-words">{textoDof(aberta)}</p>
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div><dt className="text-muted-foreground">Diâmetros topo</dt><dd>{aberta.d_topo1 ?? "—"} × {aberta.d_topo2 ?? "—"} cm</dd></div>
                 <div><dt className="text-muted-foreground">Diâmetros pé</dt><dd>{aberta.d_pe1 ?? "—"} × {aberta.d_pe2 ?? "—"} cm</dd></div>

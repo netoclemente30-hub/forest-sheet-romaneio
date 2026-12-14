@@ -10,6 +10,8 @@ import { editarRomaneioNoBanco, salvarRomaneioNoBanco } from "@/lib/romaneio-sal
 import { comPrazo, erroDeRede, informarConexao, redeDisponivel, verificarBackend } from "./conexao";
 import { lerCache, salvarCache } from "./cache";
 import type { Tora } from "@/lib/data";
+import { sessaoDoAparelho } from "./sessao";
+import { getEmpresaAtiva, lerEmpresaSalva } from "@/lib/empresa";
 import { rejeicaoConfirmada, erroDaTransacao } from "./rejeicao";
 
 export function estaOnline(): boolean {
@@ -18,6 +20,26 @@ export function estaOnline(): boolean {
 
 // Executa uma operação contra o backend. Lança erro em caso de falha.
 export async function executarOp(op: Op, operacao?: string): Promise<void> {
+  if (op.tipo === "dof_romaneio") {
+    const sessao = await sessaoDoAparelho();
+    const { data, error } = await supabase.rpc("registrar_dof_romaneio" as never, {
+      _empresa: op.empresa_id, _romaneio: op.romaneio_id, _numero: op.numero,
+      _anterior: op.anterior, _operacao: op.operacao,
+    } as never);
+    if (error) throw erroDaTransacao(error);
+    if (typeof data !== "string" || !data) throw new Error("O servidor não confirmou o romaneio do DOF; a operação permanece na fila.");
+    // Atualiza somente uma cópia completa já existente e ainda da mesma conta.
+    const depois = await sessaoDoAparelho();
+    const empresaAtual = getEmpresaAtiva() ?? lerEmpresaSalva(depois?.user.id);
+    if (sessao && depois?.user.id === sessao.user.id && empresaAtual === op.empresa_id) {
+      const cache = await lerCache<import("@/lib/dof-romaneio").DofRomaneio>("dof-romaneios", op.empresa_id);
+      if (cache) await salvarCache("dof-romaneios", [...cache.filter(d => d.romaneio_id !== data && d.romaneio_id !== op.romaneio_id), {
+        empresa_id: op.empresa_id, romaneio_id: data, numero: op.numero,
+        alterado_em: new Date().toISOString(), alterado_por: sessao.user.id,
+      }], op.empresa_id);
+    }
+    return; // A RPC registra o histórico atomicamente.
+  }
   if (op.tipo === 'toras_virtuais') {
     const { error } = await supabase.rpc('sincronizar_toras_virtuais' as never, {
       _company: op.empresa_id, _operacao: operacao ?? op.log.operacao_id,
