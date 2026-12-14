@@ -1,3 +1,4 @@
+import logoFotoOffline from "@/assets/icon-512-foto.png?inline";
 import type { FotoGeorreferenciada } from "./campo-local";
 
 function carregarImagem(blob: Blob): Promise<ImageBitmap> {
@@ -28,7 +29,8 @@ export async function criarFotoMarcada(foto: FotoGeorreferenciada, nomeRastro: s
 
     const caixaLogo = Math.min(altura - margem * 2, 70 * escala);
     try {
-      const resposta = await fetch("/icon-512.png");
+      // URL data: incorporada no bundle; não depende de rede ou cache remoto.
+      const resposta = await fetch(logoFotoOffline);
       if (resposta.ok) {
         const logo = await carregarImagem(await resposta.blob());
         try { desenharImagem(ctx, logo, margem, topo + (altura - caixaLogo) / 2, caixaLogo, caixaLogo); }

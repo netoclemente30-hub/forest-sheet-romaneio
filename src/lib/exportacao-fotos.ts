@@ -2,6 +2,7 @@ import { strToU8, zipSync } from "fflate";
 import type { PontoRastro } from "./exploracao";
 import type { FotoGeorreferenciada } from "./campo-local";
 import { rotularRastros } from "./rotulos-rastro";
+import { criarFotoMarcada } from "./foto-marcada";
 
 const xml = (s: string) => s.replace(/[<>&'\"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 const coordenada = (lat: number, lng: number) => `${lng},${lat},0`;
@@ -33,12 +34,16 @@ function textoKml(rota: readonly PontoRastro[], fotos: readonly FotoGeorreferenc
 }
 
 export async function gerarKmzComFotos(rota: readonly PontoRastro[], fotos: readonly FotoGeorreferenciada[], nome: string): Promise<Blob> {
-  const arquivos: Record<string, Uint8Array> = { "doc.kml": strToU8(textoKml(rota, fotos, nome)) };
-  for (let i = 0; i < fotos.length; i++) {
-    const foto = fotos[i]!;
-    const marcada = foto.blobMarcado;
-    const caminho = marcada ? `files/foto_${String(i + 1).padStart(3, "0")}.jpg` : `files/foto_${String(i + 1).padStart(3, "0")}_${nomeSeguro(foto.nome)}`;
-    arquivos[caminho] = await bytesBlob(marcada ?? foto.blob);
+  const nomes = new Map(rotularRastros(rota).map(r => [r.id, r.nome]));
+  // Falhar com mensagem clara se uma foto antiga não puder ser marcada:
+  // nunca gerar silenciosamente um KMZ com uma foto sem a tarja solicitada.
+  const marcadas = await Promise.all(fotos.map(async foto => ({
+    ...foto,
+    blobMarcado: foto.blobMarcado ?? await criarFotoMarcada(foto, nomes.get(foto.rastroId) ?? "Rastro"),
+  })));
+  const arquivos: Record<string, Uint8Array> = { "doc.kml": strToU8(textoKml(rota, marcadas, nome)) };
+  for (let i = 0; i < marcadas.length; i++) {
+    arquivos[`files/foto_${String(i + 1).padStart(3, "0")}.jpg`] = await bytesBlob(marcadas[i]!.blobMarcado);
   }
   return zipBlob(arquivos, "application/vnd.google-earth.kmz");
 }
