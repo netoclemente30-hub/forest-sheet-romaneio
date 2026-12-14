@@ -51,5 +51,18 @@ jobs:
       # do tsc permite validar rotas novas sem editar arquivo gerado no GitHub.
       - name: Compilar aplicação e gerar rotas
         run: bun run build
+      - name: Conferir arquivos essenciais do precache
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, existsSync } from 'node:fs';
+          const worker = readFileSync('.output/public/sw.js', 'utf8');
+          for (const arquivo of ['offline.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']) {
+            if (!existsSync(`.output/public/${arquivo}`) || !worker.includes(arquivo)) throw new Error(`Precache ausente: ${arquivo}`);
+          }
+          const assets = new Set(worker.match(/assets\/[A-Za-z0-9._-]+/g) ?? []);
+          if (!assets.size || worker.includes('client/assets/')) throw new Error('Precache de assets inválido');
+          for (const asset of assets) if (!existsSync(`.output/public/${asset}`)) throw new Error(`Asset inexistente: ${asset}`);
+          console.log(`Precache verificado: ${assets.size} assets e arquivos essenciais`);
+          JS
       - name: Conferir tipos TypeScript
         run: bunx tsc --noEmit --pretty false

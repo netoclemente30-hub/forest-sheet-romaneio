@@ -3,8 +3,10 @@ import type { PontoRastro } from "./exploracao";
 import type { FotoGeorreferenciada } from "./campo-local";
 import { rotularRastros } from "./rotulos-rastro";
 
-const xml = (s: string) => s.replace(/[<>&'\"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
+const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 const coordenada = (lat: number, lng: number) => `${lng},${lat},0`;
+// Caracteres de controle não podem compor nomes seguros de arquivos ZIP.
+// eslint-disable-next-line no-control-regex
 const nomeSeguro = (nome: string) => nome.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "") || "foto";
 const bytesBlob = (blob: Blob) => new Promise<Uint8Array>((resolve, reject) => {
   const r = new FileReader();
