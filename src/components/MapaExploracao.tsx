@@ -567,7 +567,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">{statusGps}</span>
               {rastreando && <span className="shrink-0 font-semibold text-destructive">● Rastreando · {pontosAtivos.length} pontos</span>}
-              {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acoesProximas[0].arvore)}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
+              {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => { const proxima = acoesProximas[0]; if (proxima) abrirArvore(proxima.arvore); }}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
             </div>
             {podeRastrear && !encerrado && <div className="grid grid-cols-2 gap-2">
               <Button type="button" className="min-h-11" disabled={busy} onClick={rastreando ? pausarRastreio : pontosAtivos.length ? retomarRastreio : iniciarRastreio}>

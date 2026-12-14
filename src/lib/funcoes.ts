@@ -71,22 +71,22 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (papel === "superadmin" || papel === "admin_empresa") return true;
   if (papel === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
   if (pathname === "/ajuda") return true;
-  if (pathname === "/") return papel === "gerente_escritorio";
+  if (pathname === "/") return false;
   if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");
-  if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar") || papel === "gerente_escritorio";
+  if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar");
   if (pathname === "/romaneio" || pathname.startsWith("/romaneio/") ||
-      pathname === "/historico" || pathname.startsWith("/historico/")) return pode(papel, "carga_criar") || papel === "gerente_patio" || papel === "gerente_escritorio";
+      pathname === "/historico" || pathname.startsWith("/historico/")) return pode(papel, "carga_criar") || papel === "gerente_patio";
   if (pathname === "/serraria" || pathname.startsWith("/serraria/") ||
       pathname === "/saldo") return pode(papel, "serraria_ver");
-  if (pathname === "/entrada") return pode(papel, "serraria_operar") || papel === "gerente_escritorio";
-  if (pathname === "/explanadas") return pode(papel, "patios_criar") || papel === "gerente_escritorio";
-  if (pathname === "/etiquetas") return pode(papel, "toras_lancar") || pode(papel, "serraria_operar") || papel === "gerente_escritorio";
+  if (pathname === "/entrada") return pode(papel, "serraria_operar");
+  if (pathname === "/explanadas") return pode(papel, "patios_criar");
+  if (pathname === "/etiquetas") return pode(papel, "toras_lancar") || pode(papel, "serraria_operar");
   if (pathname === "/relatorios") return pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
-  if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar") || papel === "gerente_escritorio";
-  if (pathname === "/fiscal") return papel === "gerente_escritorio";
+  if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar");
+  if (pathname === "/fiscal") return false;
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
-  if (pathname === "/presenca") return papel === "gerente_patio" || papel === "superadmin" || papel === "admin_empresa";
+  if (pathname === "/presenca") return papel === "gerente_patio";
   if (pathname === "/importar") return pode(papel, "base_importar");
   if (pathname === "/usuarios") return false;
   return false;
