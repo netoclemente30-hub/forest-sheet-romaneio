@@ -262,7 +262,6 @@ export function FinanceiroPagina() {
   }
 
   function abrirCadastroColaborador() {
-    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
     setSubabaAtiva("funcionarios");
     setEditandoId(null);
     setModoCadastroColaborador(true);
@@ -325,7 +324,7 @@ export function FinanceiroPagina() {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    if (somenteLeitura && !modoCadastroColaborador) { toast.error("Seu cargo pode apenas cadastrar colaboradores e consultar o Financeiro."); return; }
     if (!empresa) {
       toast.error("Selecione uma empresa.");
       return;
@@ -579,7 +578,7 @@ export function FinanceiroPagina() {
             <option value="pago">Pagos</option>
           </select>
         </div>
-        {subabaAtiva === "funcionarios" && <Button onClick={abrirCadastroColaborador} disabled={somenteLeitura} className="min-h-10">
+        {subabaAtiva === "funcionarios" && <Button onClick={abrirCadastroColaborador} className="min-h-10">
           <Plus className="size-4 mr-1.5" /> Cadastrar colaborador
         </Button>}
         <div className="text-right text-sm font-semibold">
@@ -828,7 +827,7 @@ export function FinanceiroPagina() {
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setModalAberto(false)}>Cancelar</Button>
-                <Button type="submit" disabled={busy || somenteLeitura}>{busy ? "Salvando…" : modoCadastroColaborador ? "Salvar colaborador" : "Salvar Lançamento"}</Button>
+                <Button type="submit" disabled={busy || (somenteLeitura && !modoCadastroColaborador)}>{busy ? "Salvando…" : modoCadastroColaborador ? "Salvar colaborador" : "Salvar Lançamento"}</Button>
               </div>
             </form>
           </div>
