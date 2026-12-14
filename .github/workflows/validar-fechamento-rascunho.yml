@@ -1,0 +1,16 @@
+name: Validar fechamento gerencial
+on:
+  pull_request:
+    branches: [main]
+    paths: ["src/lib/fechamento-gerencial*", ".github/workflows/validar-fechamento-rascunho.yml"]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test src/lib/fechamento-gerencial.test.ts
+      - run: bun run build
