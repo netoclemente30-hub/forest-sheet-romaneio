@@ -17,7 +17,7 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores, aoConcluir
       if (empresa) {
         ultimaRota = localStorage.getItem(`rota-descricao:${empresa}:${autex}`) || localStorage.getItem(`rota-descricao:${empresa}`) || rotaPadrao;
       }
-    } catch {}
+    } catch { /* Armazenamento indisponível: mantém os valores atuais. */ }
     return { placa: '', julieta: '', motorista: '', cpf: '', destino: '', data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, descricao_rota: ultimaRota };
   });
   const [arquivo, setArquivo] = useState<{ dados: ArquivoGerado; origem: string } | null>(null);
@@ -43,7 +43,7 @@ export function RomaneioVirtualForm({ empresa, autex, toras, arvores, aoConcluir
         try {
           localStorage.setItem(`rota-descricao:${empresa}:${autex}`, cabEfetivo.descricao_rota);
           localStorage.setItem(`rota-descricao:${empresa}`, cabEfetivo.descricao_rota);
-        } catch {}
+        } catch { /* Armazenamento indisponível: mantém os valores atuais. */ }
       }
       const dados = await exportarRomaneioVirtual(documento, formato);
       await aoConcluir(toras);

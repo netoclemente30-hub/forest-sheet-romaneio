@@ -49,6 +49,7 @@ export default defineConfig({
     },
     plugins: android ? [] : [
       VitePWA({
+        outDir: ".output/public",
         strategies: "generateSW",
         registerType: "autoUpdate",
         injectRegister: null, // o registro é só pelo wrapper src/lib/pwa-register.ts
@@ -56,9 +57,8 @@ export default defineConfig({
         filename: "sw.js",
         manifest: false, // manifesto servido de public/manifest.webmanifest
         workbox: {
-          // O build SSR é examinado a partir do diretório pai, mas a hospedagem
-          // serve client/ na raiz. Não precachear URLs /client/assets inexistentes.
-          modifyURLPrefix: { "client/": "" },
+          // Nitro serve o conteúdo de .output/public na raiz do site.
+          globDirectory: path.resolve(__dirname, ".output/public"),
            globPatterns: ["**/*.{js,css,woff,woff2,png,jpg,jpeg,svg,ico,webmanifest}", "**/offline.html"],
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           globIgnores: ["**/server/**", "**/sw.js", "**/workbox-*.js"],

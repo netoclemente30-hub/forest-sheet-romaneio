@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { guardarFotoLocal, guardarPresencaLocal, listarFotosRastro, listarPresencasLocais } from "./campo-local";
+import { guardarFotoLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarFotosRastro, listarPresencasLocais } from "./campo-local";
 
 beforeEach(() => indexedDB.deleteDatabase("gestor-florestal-campo-v1"));
 
@@ -10,6 +10,26 @@ describe("persistência local de campo", () => {
     await guardarPresencaLocal({ id: "b", empresaId: "e2", funcionarioId: "u1", funcionarioNome: "Ana", data: "2026-12-12", turno: "08h", status: "presente", justificativa: null, criadoEm: "2026-12-12T08:00:00Z", sincronizadaEm: null });
     expect(await listarPresencasLocais("e1", "u1")).toHaveLength(1);
     expect(await listarPresencasLocais("e2", "u2")).toEqual([]);
+  });
+  it("preserva presença pendente ao baixar dados antigos e ignora outra empresa", async () => {
+    const pendente = { id: "pres-1", empresaId: "empresa-a", funcionarioId: "usuario-a", funcionarioNome: "Ana", data: "2026-12-12", turno: "08h" as const, status: "falta_justificada" as const, justificativa: "Atestado", criadoEm: "2026-12-12T08:00:00Z", sincronizadaEm: null };
+    await guardarPresencaLocal(pendente);
+    await mesclarPresencasRemotas("empresa-a", "usuario-a", [
+      { ...pendente, status: "presente", justificativa: null, sincronizadaEm: "2026-12-12T08:00:00Z" },
+      { ...pendente, id: "empresa-b", empresaId: "empresa-b", sincronizadaEm: "2026-12-12T08:00:00Z" },
+    ]);
+    expect(await listarPresencasLocais("empresa-a", "usuario-a")).toEqual([pendente]);
+    expect(await listarPresencasLocais("empresa-b", "usuario-a")).toEqual([]);
+  });
+  it("não confirma uma edição realizada enquanto a versão anterior era enviada", async () => {
+    const original = { id: "pres-2", empresaId: "empresa-a", funcionarioId: "usuario-a", funcionarioNome: "Ana", data: "2026-12-12", turno: "08h" as const, status: "presente" as const, justificativa: null, criadoEm: "2026-12-12T08:00:00Z", sincronizadaEm: null };
+    const editada = { ...original, status: "meio_dia" as const };
+    await guardarPresencaLocal(original);
+    await guardarPresencaLocal(editada);
+    await confirmarPresencaEnviada(original);
+    expect(await listarPresencasLocais("empresa-a", "usuario-a")).toEqual([editada]);
+    await confirmarPresencaEnviada(editada);
+    expect((await listarPresencasLocais("empresa-a", "usuario-a"))[0]?.sincronizadaEm).toBeTruthy();
   });
   it("persiste fotografias originais isoladas por empresa, AUTEX e rastro", async () => {
     await guardarFotoLocal({ id: "1", empresaId: "e1", autex: "A", rastroId: "r1", blob: new Blob(["foto"]), nome: "campo.jpg", mimeType: "image/jpeg", lat: -8, lng: -63, utmZona: 20, utmHemisferio: "S", utmLeste: 320000, utmNorte: 9000000, precisao: 5, capturadaEm: "2026-12-12T15:00:00Z", arvoreNumero: 44, especie: "Cedro", explanadaNome: null });

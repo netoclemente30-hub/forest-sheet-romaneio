@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { pode } from "@/lib/funcoes";
-import { guardarColaboradorLocal, guardarPresencaLocal, listarColaboradoresLocais, listarPresencasLocais, sincronizarColaboradoresFinanceiros, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
+import { guardarColaboradorLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarColaboradoresLocais, listarPresencasLocais, sincronizarColaboradoresFinanceiros, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/presenca")({
@@ -44,6 +44,7 @@ function PresencaPage() {
   const [colaboradorSelecionado, setColaboradorSelecionado] = useState("");
   const [colaboradores, setColaboradores] = useState<ColaboradorLocal[]>([]);
   const [avisoEquipe, setAvisoEquipe] = useState("");
+  const [avisoSincronizacao, setAvisoSincronizacao] = useState("");
   const [fichaAberta, setFichaAberta] = useState(false);
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [fichaNome, setFichaNome] = useState("");
@@ -67,7 +68,7 @@ function PresencaPage() {
     }
     try {
       // Somente os campos de identificação chegam à tela de presença; detalhes com CPF, PIX e salário não são selecionados.
-      const { data: dados, error } = await supabase.from("financeiro_lancamentos" as any)
+      const { data: dados, error } = await supabase.from("financeiro_lancamentos")
         .select("id,titulo,criado_em,cargo:detalhes->>cargo,status_colaborador:detalhes->>status,tipo_registro:detalhes->>tipo_registro,colaborador_id:detalhes->>colaborador_id")
         .eq("empresa_id", empresa)
         .eq("subaba", "funcionarios")
@@ -118,18 +119,16 @@ function PresencaPage() {
         const { data: nuvem, error } = await tabela.select("id,empresa_id,registrado_por,funcionario,data,turno,status,justificativa,criado_em")
           .eq("empresa_id", empresa).order("data", { ascending: false }).limit(400);
         if (!error && nuvem) {
-          for (const row of nuvem) {
-            const remote: PresencaLocal = {
+          const remotas = nuvem.map((row): PresencaLocal => ({
               id: String(row["id"]), empresaId: String(row["empresa_id"]), funcionarioId: String(row["registrado_por"]),
               funcionarioNome: String(row["funcionario"]), data: String(row["data"]), turno: row["turno"] as "08h" | "14h",
               status: row["status"] as PresencaStatus, justificativa: row["justificativa"] == null ? null : String(row["justificativa"]),
               criadoEm: String(row["criado_em"]), sincronizadaEm: String(row["criado_em"]),
-            };
-            await guardarPresencaLocal(remote);
-          }
+            }));
+          await mesclarPresencasRemotas(empresa, usuario, remotas);
           locais = await listarPresencasLocais(empresa, usuario);
-        }
-      } catch { /* mantém a chamada local disponível enquanto a nuvem está indisponível */ }
+        } else if (error) setAvisoSincronizacao(`Não foi possível consultar presenças na nuvem: ${error.message}. Os registros locais foram preservados.`);
+      } catch { setAvisoSincronizacao("Não foi possível consultar presenças na nuvem. Os registros locais foram preservados."); }
     }
     setRegistros(locais);
   }, [empresa, usuario]);
@@ -145,8 +144,8 @@ function PresencaPage() {
         id: p.id, empresa_id: p.empresaId, registrado_por: p.funcionarioId, funcionario: p.funcionarioNome,
         data: p.data, turno: p.turno, status: p.status, justificativa: p.justificativa,
       }, { onConflict: "empresa_id,funcionario,data,turno" });
-      if (error) throw new Error(error.message);
-      await guardarPresencaLocal({ ...p, sincronizadaEm: new Date().toISOString() });
+      if (error) { setAvisoSincronizacao(`Presenças pendentes: ${error.message}. Os registros permanecem neste aparelho.`); throw new Error(error.message); }
+      await confirmarPresencaEnviada(p);
     }
     await atualizar();
   }, [empresa, usuario, atualizar]);
@@ -234,6 +233,7 @@ function PresencaPage() {
   return <main className="mx-auto min-h-screen max-w-xl space-y-5 p-4 pb-24">
     <header><h1 className="text-2xl font-bold">Presença diária</h1><p className="text-sm text-muted-foreground">Registro dos turnos das 08h e 14h · {online ? "online" : "offline"}</p></header>
     {!empresa && <p role="alert" className="rounded border p-3 text-sm">Empresa ativa indisponível neste aparelho.</p>}
+    {avisoSincronizacao && <p role="alert" className="rounded border border-amber-500 p-3 text-sm">{avisoSincronizacao}</p>}
     {avisoEquipe && <p role="status" className="rounded border p-3 text-xs text-muted-foreground">{avisoEquipe}</p>}
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <label className="block text-sm font-medium">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} className="mt-1 h-12 w-full rounded-md border bg-background px-3" /></label>

@@ -87,7 +87,7 @@ export function FinanceiroPagina() {
 
   const [demissaoAberto, setDemissaoAberto] = useState(false);
   const [funcionarioDemissao, setFuncionarioDemissao] = useState<LancamentoFinanceiro | null>(null);
-  const [dataDemissao, setDataDemissao] = useState(new Date().toISOString().split("T")[0]);
+  const [dataDemissao, setDataDemissao] = useState(new Date().toISOString().slice(0, 10));
   const [tipoDemissao, setTipoDemissao] = useState("Sem justa causa");
   const [motivoDemissao, setMotivoDemissao] = useState("");
 
@@ -96,7 +96,7 @@ export function FinanceiroPagina() {
   const [categoria, setCategoria] = useState("");
   const [descricao, setDescricao] = useState("");
   const [valor, setValor] = useState("");
-  const [data, setData] = useState(new Date().toISOString().split("T")[0]);
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"pendente" | "pago">("pendente");
   const [autex, setAutex] = useState("");
 
@@ -108,7 +108,7 @@ export function FinanceiroPagina() {
   const [pixFunc, setPixFunc] = useState("");
   const [vestuarioFunc, setVestuarioFunc] = useState("M");
   const [calcadoFunc, setCalcadoFunc] = useState("42");
-  const [admissaoFunc, setAdmissaoFunc] = useState(new Date().toISOString().split("T")[0]);
+  const [admissaoFunc, setAdmissaoFunc] = useState(new Date().toISOString().slice(0, 10));
   const [nascimentoFunc, setNascimentoFunc] = useState("");
   const [diaQuinzena, setDiaQuinzena] = useState("15");
   const [diaPagamento, setDiaPagamento] = useState("30");
@@ -181,7 +181,7 @@ export function FinanceiroPagina() {
     setLoading(true);
     try {
       const { data: dados, error } = await supabase
-        .from("financeiro_lancamentos" as any)
+        .from("financeiro_lancamentos")
         .select("*")
         .eq("empresa_id", empresa)
         .order("data", { ascending: false });
@@ -237,7 +237,7 @@ export function FinanceiroPagina() {
     );
     setDescricao("");
     setValor("");
-    setData(new Date().toISOString().split("T")[0]);
+    setData(new Date().toISOString().slice(0, 10));
     setStatus("pendente");
     setAutex("");
     setSalarioBase("");
@@ -247,7 +247,7 @@ export function FinanceiroPagina() {
     setPixFunc("");
     setVestuarioFunc("M");
     setCalcadoFunc("42");
-    setAdmissaoFunc(new Date().toISOString().split("T")[0]);
+    setAdmissaoFunc(new Date().toISOString().slice(0, 10));
     setNascimentoFunc("");
     setDiaQuinzena("15");
     setDiaPagamento("30");
@@ -269,7 +269,7 @@ export function FinanceiroPagina() {
     setCategoria("Cadastro de colaborador");
     setDescricao("");
     setValor("0");
-    setData(new Date().toISOString().split("T")[0]);
+    setData(new Date().toISOString().slice(0, 10));
     setStatus("pendente");
     setAutex("");
     setSalarioBase("");
@@ -279,7 +279,7 @@ export function FinanceiroPagina() {
     setPixFunc("");
     setVestuarioFunc("M");
     setCalcadoFunc("42");
-    setAdmissaoFunc(new Date().toISOString().split("T")[0]);
+    setAdmissaoFunc(new Date().toISOString().slice(0, 10));
     setNascimentoFunc("");
     setDiaQuinzena("15");
     setDiaPagamento("30");
@@ -293,7 +293,7 @@ export function FinanceiroPagina() {
     if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
     setEditandoId(item.id);
     setModoCadastroColaborador(item.detalhes?.tipo_registro === "cadastro");
-    setSubabaAtiva(item.subaba as any);
+    setSubabaAtiva(item.subaba);
     setTitulo(item.titulo);
     setCategoria(item.categoria || "");
     setDescricao(item.descricao || "");
@@ -408,14 +408,14 @@ export function FinanceiroPagina() {
 
       if (editandoId) {
         const { error } = await supabase
-          .from("financeiro_lancamentos" as any)
+          .from("financeiro_lancamentos")
           .update(payload)
           .eq("id", editandoId);
         if (error) throw error;
         toast.success(modoCadastroColaborador ? "Cadastro do colaborador atualizado." : "Lançamento atualizado com sucesso!");
       } else {
         const { error } = await supabase
-          .from("financeiro_lancamentos" as any)
+          .from("financeiro_lancamentos")
           .insert(payload);
         if (error) throw error;
         toast.success(modoCadastroColaborador ? "Colaborador cadastrado sem gerar pagamento." : "Lançamento cadastrado com sucesso!");
@@ -434,7 +434,7 @@ export function FinanceiroPagina() {
     if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
     if (!confirm("Tem certeza que deseja excluir este lançamento?")) return;
     const { error } = await supabase
-      .from("financeiro_lancamentos" as any)
+      .from("financeiro_lancamentos")
       .delete()
       .eq("id", id);
     if (error) {
@@ -456,7 +456,7 @@ export function FinanceiroPagina() {
       motivo_demissao: motivoDemissao.trim(),
     };
     const { error } = await supabase
-      .from("financeiro_lancamentos" as any)
+      .from("financeiro_lancamentos")
       .update({ detalhes: novosDetalhes })
       .eq("id", funcionarioDemissao.id);
     if (error) {
@@ -533,7 +533,7 @@ export function FinanceiroPagina() {
           return (
             <button
               key={tab.key}
-              onClick={() => setSubabaAtiva(tab.key as any)}
+              onClick={() => setSubabaAtiva(tab.key as typeof subabaAtiva)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 ativo ? "bg-background text-foreground shadow-sm font-semibold" : "text-muted-foreground hover:text-foreground"
               }`}
@@ -560,7 +560,7 @@ export function FinanceiroPagina() {
               aria-label="Status do colaborador"
               className="h-9 rounded-md border px-3 text-sm bg-background"
               value={filtroColabStatus}
-              onChange={(e) => setFiltroColabStatus(e.target.value as any)}
+              onChange={(e) => setFiltroColabStatus(e.target.value as typeof filtroColabStatus)}
             >
               <option value="ativo">Ativos</option>
               <option value="demitido">Demitidos</option>
@@ -571,7 +571,7 @@ export function FinanceiroPagina() {
             aria-label="Status de pagamento"
             className="h-9 rounded-md border px-3 text-sm bg-background"
             value={filtroStatus}
-            onChange={(e) => setFiltroStatus(e.target.value as any)}
+            onChange={(e) => setFiltroStatus(e.target.value as typeof filtroStatus)}
           >
             <option value="todos">Todos os status</option>
             <option value="pendente">Pendentes</option>
@@ -665,7 +665,7 @@ export function FinanceiroPagina() {
                         {!isCadastro && <Button size="sm" variant="outline" onClick={() => { setFuncionarioRecibo(item); setReciboAberto(true); }}>
                           <Printer className="size-4 mr-1" /> Recibo
                         </Button>}
-                        <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10" onClick={() => { setFuncionarioDemissao(item); setDataDemissao(new Date().toISOString().split("T")[0]); setDemissaoAberto(true); }}>
+                        <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10" onClick={() => { setFuncionarioDemissao(item); setDataDemissao(new Date().toISOString().slice(0, 10)); setDemissaoAberto(true); }}>
                           <UserX className="size-4" />
                         </Button>
                       </>
@@ -810,7 +810,7 @@ export function FinanceiroPagina() {
               {!modoCadastroColaborador && <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label>Status</Label>
-                  <select aria-label="Status do lançamento" className="h-10 w-full rounded-md border px-3 text-sm bg-background" value={status} onChange={(e) => setStatus(e.target.value as any)}>
+                  <select aria-label="Status do lançamento" className="h-10 w-full rounded-md border px-3 text-sm bg-background" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                     <option value="pendente">Pendente</option>
                     <option value="pago">Pago</option>
                   </select>

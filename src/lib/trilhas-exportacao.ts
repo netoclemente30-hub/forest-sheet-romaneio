@@ -1,6 +1,6 @@
 import type { PontoRastro } from "./exploracao";
 
-const xml = (s: string) => s.replace(/[<>&'\"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
+const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 const coord = (p: Pick<PontoRastro, "lat" | "lng">) => `${p.lng},${p.lat},0`;
 const quando = (p: Pick<PontoRastro, "capturado_em">) => {
   const n = Date.parse(p.capturado_em);

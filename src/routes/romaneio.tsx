@@ -60,7 +60,7 @@ function RomaneioPage() {
   const nav = useNavigate();
   const cabVazio = () => {
     let descricao_rota = "";
-    try { if (empresa) descricao_rota = localStorage.getItem(`rota-descricao:${empresa}`) || ""; } catch {}
+    try { if (empresa) descricao_rota = localStorage.getItem(`rota-descricao:${empresa}`) || ""; } catch { /* Armazenamento indisponível: mantém os valores atuais. */ }
     return { placa: "", julieta: "", motorista: "", cpf: "", data: new Date().toISOString().slice(0, 10), descricao_rota };
   };
   const [cab, setCab] = useState(cabVazio);
@@ -167,7 +167,7 @@ function RomaneioPage() {
     setBusy(true);
     try {
       if (cab.descricao_rota.trim() && empresa) {
-        try { localStorage.setItem(`rota-descricao:${empresa}`, cab.descricao_rota.trim()); } catch {}
+        try { localStorage.setItem(`rota-descricao:${empresa}`, cab.descricao_rota.trim()); } catch { /* Armazenamento indisponível: mantém os valores atuais. */ }
       }
       exigirCubagem(itens);
       const cabCompleto = { ...cab, cliente: cliente.nome.trim() || cliente.documento.trim() ? cliente : null };
