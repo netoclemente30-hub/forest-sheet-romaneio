@@ -9,7 +9,7 @@ export const FUNCOES = [
   { valor: "romaneador", nome: "Romaneador", descricao: "Lançamento de toras e pátios/explanadas" },
   { valor: "motorista", nome: "Motorista", descricao: "Carregamento, romaneio de carga e TXT NF-e" },
   { valor: "gerente_patio", nome: "Gerente de pátio", descricao: "Operação completa da serraria" },
-  { valor: "gerente_escritorio", nome: "Gerente de escritório", descricao: "Módulo fiscal completo; consultas, relatórios e registros sem alterar a operação" },
+  { valor: "gerente_escritorio", nome: "Gerente de escritório", descricao: "Acesso operacional e financeiro da empresa, sem gestão de usuários" },
   { valor: "engenheiro", nome: "Engenheiro Florestal", descricao: "PMFS, POA, inventário 100%, mapas offline e exportação IF100" },
 ] as const;
 
@@ -68,14 +68,12 @@ export function papelDoUsuario(
 }
 
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
-  // Cópia sem estreitamento de tipo: as regras abaixo continuam comparando todos os papéis.
-  const informado: Papel = papel;
-  if (informado === "superadmin" || informado === "admin_empresa") return true;
-  if (informado === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
+  if (papel === "superadmin" || papel === "admin_empresa") return true;
+  if (papel === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
   if (pathname === "/ajuda") return true;
-  if (pathname === "/") return papel === "gerente_escritorio";
+  if (pathname === "/") return false;
   if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");
-  if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar") || papel === "gerente_escritorio";
+  if (pathname === "/toras" || pathname.startsWith("/toras/")) return pode(papel, "toras_lancar");
   if (pathname === "/romaneio" || pathname.startsWith("/romaneio/") ||
       pathname === "/historico" || pathname.startsWith("/historico/")) return pode(papel, "carga_criar") || papel === "gerente_patio" || papel === "gerente_escritorio";
   if (pathname === "/serraria" || pathname.startsWith("/serraria/") ||
@@ -86,9 +84,9 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/relatorios") return pode(papel, "relatorios");
   if (pathname === "/registros") return pode(papel, "registros_ver");
   if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar") || papel === "gerente_escritorio";
-  if (pathname === "/fiscal") return papel === "gerente_escritorio";
+  if (pathname === "/fiscal") return false;
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
-  if (pathname === "/presenca") return papel === "gerente_patio" || papel === "superadmin" || papel === "admin_empresa";
+  if (pathname === "/presenca") return papel === "gerente_patio";
   if (pathname === "/importar") return pode(papel, "base_importar");
   if (pathname === "/usuarios") return false;
   return false;

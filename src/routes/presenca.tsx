@@ -229,7 +229,7 @@ function PresencaPage() {
     finally { setSalvando(false); }
   }
 
-  if (!podeRegistrar) return <main className="mx-auto max-w-xl p-4"><h1 className="text-2xl font-bold">Presença diária</h1><p role="alert" className="mt-4 rounded border p-3">Esta tela é exclusiva do Gerente de pátio.</p></main>;
+  if (!podeRegistrar) return <main className="mx-auto max-w-xl p-4"><h1 className="text-2xl font-bold">Presença diária</h1><p role="alert" className="mt-4 rounded border p-3">Seu cargo não tem permissão para registrar presença.</p></main>;
 
   return <main className="mx-auto min-h-screen max-w-xl space-y-5 p-4 pb-24">
     <header><h1 className="text-2xl font-bold">Presença diária</h1><p className="text-sm text-muted-foreground">Registro dos turnos das 08h e 14h · {online ? "online" : "offline"}</p></header>

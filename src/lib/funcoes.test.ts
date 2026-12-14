@@ -19,7 +19,7 @@ describe("funções individuais por empresa", () => {
     expect(nomePapel("gerente_escritorio")).toBe("Gerente de escritório");
     expect(rotaPermitida("gerente_patio", "/presenca")).toBe(true);
     expect(rotaPermitida("gerente_patio", "/fiscal")).toBe(false);
-    expect(rotaPermitida("gerente_escritorio", "/presenca")).toBe(false);
+    expect(rotaPermitida("gerente_escritorio", "/presenca")).toBe(true);
   });
 
   const permissões: [Papel, Permissao[], Permissao[]][] = [
@@ -39,8 +39,8 @@ describe("funções individuais por empresa", () => {
       ["serraria_ver","serraria_operar","relatorios"],
       ["mapa_abater","mapa_arrastar","toras_lancar","patios_criar","carga_criar","registros_reverter"]],
     ["gerente_escritorio",
-      ["mapa_ver","toras_ver","serraria_ver","relatorios","registros_ver","informacoes_ver"],
-      ["mapa_abater","mapa_arrastar","mapa_rastrear","toras_lancar","patios_criar","carga_criar","serraria_operar","registros_reverter","usuarios_gerenciar","base_importar"]],
+      ["mapa_ver","mapa_abater","mapa_arrastar","mapa_rastrear","toras_ver","toras_lancar","patios_criar","carga_criar","serraria_ver","serraria_operar","relatorios","registros_ver","registros_reverter","base_importar","informacoes_ver"],
+      ["usuarios_gerenciar"]],
     ["sem_funcao",[],
       ["mapa_ver","mapa_abater","mapa_arrastar","toras_lancar","patios_criar","carga_criar","serraria_operar","relatorios","registros_ver","usuarios_gerenciar"]],
   ];
@@ -76,7 +76,8 @@ describe("funções individuais por empresa", () => {
     expect(rotaPermitida("gerente_escritorio", "/registros")).toBe(true);
     expect(rotaPermitida("gerente_escritorio", "/base")).toBe(true);
     expect(rotaPermitida("gerente_escritorio", "/explanadas")).toBe(true);
-    expect(rotaPermitida("gerente_escritorio", "/importar")).toBe(false);
+    expect(rotaPermitida("gerente_escritorio", "/importar")).toBe(true);
+    expect(rotaPermitida("gerente_escritorio", "/usuarios")).toBe(false);
     expect(rotaPermitida("gerente_escritorio", "/fiscal")).toBe(true);
     expect(rotaPermitida("gerente_patio", "/fiscal")).toBe(false);
     expect(rotaPermitida("sem_funcao", "/cortador")).toBe(false);
