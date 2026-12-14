@@ -95,7 +95,7 @@ DROP POLICY IF EXISTS presencas_diarias_ler ON public.presencas_diarias;
 DROP POLICY IF EXISTS presencas_diarias_registrar ON public.presencas_diarias;
 DROP POLICY IF EXISTS presencas_diarias_corrigir ON public.presencas_diarias;
 CREATE POLICY presencas_diarias_ler ON public.presencas_diarias FOR SELECT TO authenticated
-  USING (public.pode_registrar_presenca(empresa_id));
+  USING (public.pode_registrar_presenca(empresa_id) OR public.pode_fiscal(empresa_id));
 CREATE POLICY presencas_diarias_registrar ON public.presencas_diarias FOR INSERT TO authenticated
   WITH CHECK (registrado_por = auth.uid() AND public.pode_registrar_presenca(empresa_id));
 CREATE POLICY presencas_diarias_corrigir ON public.presencas_diarias FOR UPDATE TO authenticated
@@ -105,7 +105,7 @@ CREATE POLICY presencas_diarias_corrigir ON public.presencas_diarias FOR UPDATE 
 -- Continua restringindo acesso mesmo se houver outras políticas permissivas.
 DROP POLICY IF EXISTS presencas_empresa_restritivo ON public.presencas_diarias;
 CREATE POLICY presencas_empresa_restritivo ON public.presencas_diarias AS RESTRICTIVE
-  FOR ALL TO authenticated USING (public.pode_registrar_presenca(empresa_id))
+  FOR ALL TO authenticated USING (public.pode_registrar_presenca(empresa_id) OR public.pode_fiscal(empresa_id))
   WITH CHECK (registrado_por = auth.uid() AND public.pode_registrar_presenca(empresa_id));
 
 -- Fiscal e financeiro já usam pode_fiscal, que exige vínculo, exceto superadmin.

@@ -1,5 +1,9 @@
+import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
 import { estimarEncargosFolha, type VinculoFolha } from "@/lib/estimativa-folha";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { calcularFaltasGerenciais } from "@/lib/faltas-gerenciais";
+import type { PresencaFechamento } from "@/lib/fechamento-gerencial";
+import { listarPresencasEmpresa } from "@/lib/campo-local";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "./ui/button";
@@ -47,6 +51,7 @@ interface LancamentoFinanceiro {
   detalhes: {
     salario_base?: number;
     vinculo?: VinculoFolha;
+    dsr_habilitado?: boolean;
     inss?: number;
     fgts?: number;
     descontos?: number;
@@ -136,7 +141,11 @@ export function FinanceiroPagina() {
   const [diaPagamento, setDiaPagamento] = useState("30");
   const [descontos, setDescontos] = useState("0");
   const [adicionais, setAdicionais] = useState("0");
-  const [faltasInjustificadas, setFaltasInjustificadas] = useState("0");
+  const [colaboradorFolha, setColaboradorFolha] = useState("");
+  const [dsrHabilitado, setDsrHabilitado] = useState(true);
+  const [chavePresencas, setChavePresencas] = useState("");
+  const [presencasFolha, setPresencasFolha] = useState<PresencaFechamento[]>([]);
+  const [estadoPresencas, setEstadoPresencas] = useState("Selecione um colaborador.");
   const [vinculoFolha, setVinculoFolha] = useState<VinculoFolha>("nao_informado");
 
   // Detalhes Insumos
@@ -156,32 +165,190 @@ export function FinanceiroPagina() {
   }, [quantidade, valorUnitario, subabaAtiva]);
 
   useEffect(() => {
-    if (subabaAtiva === "funcionarios") {
-      if (modoCadastroColaborador) return;
-      const sb = parseFloat(salarioBase) || 0;
-      const ad = parseFloat(adicionais) || 0;
-      const desc = parseFloat(descontos) || 0;
-      const faltas = parseInt(faltasInjustificadas) || 0;
-      const encargos = estimarEncargosFolha(Math.round(sb * 100), data.slice(0, 7), vinculoFolha);
-      if (encargos.inssCentavos === null || faltas > 0) {
-        setValor("");
-        return;
+    if (
+      !modalAberto ||
+      modoCadastroColaborador ||
+      subabaAtiva !== "funcionarios" ||
+      !empresa ||
+      !colaboradorFolha ||
+      !session?.user.id ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(data)
+    )
+      return;
+    let ativo = true;
+    setChavePresencas("");
+    setEstadoPresencas("Consultando presenças...");
+    setPresencasFolha([]);
+    const consultar = async () => {
+      if (!navigator.onLine)
+        throw new Error(
+          "Conecte-se para conferir todas as presenças da empresa antes de calcular a folha.",
+        );
+      const competencia = data.slice(0, 7);
+      const inicio = new Date(`${competencia}-01T12:00:00Z`);
+      inicio.setUTCDate(inicio.getUTCDate() - 6);
+      const fim = new Date(`${competencia}-01T12:00:00Z`);
+      fim.setUTCMonth(fim.getUTCMonth() + 1);
+      const registros: Record<string, unknown>[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data: pagina, error } = await supabase
+          .from("presencas_diarias" as "financeiro_lancamentos")
+          .select("id,empresa_id,colaborador_id,data,turno,status")
+          .eq("empresa_id", empresa)
+          .eq("colaborador_id" as "empresa_id", colaboradorFolha)
+          .gte("data", inicio.toISOString().slice(0, 10))
+          .lt("data", fim.toISOString().slice(0, 10))
+          .order("id", { ascending: true })
+          .range(offset, offset + 499);
+        if (error) throw error;
+        const linhas = (pagina ?? []) as unknown as Record<string, unknown>[];
+        registros.push(...linhas);
+        if (linhas.length < 500) break;
       }
-      const liquido = sb + ad - encargos.inssCentavos / 100 - desc;
-      if (liquido >= 0) setValor(liquido.toFixed(2));
+      const normalizarNome = (nome: string) =>
+        nome
+          .trim()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLocaleLowerCase("pt-BR");
+      const cadastro = lancamentos.find(
+        (c) =>
+          c.empresa_id === empresa &&
+          c.detalhes?.tipo_registro === "cadastro" &&
+          c.detalhes?.colaborador_id === colaboradorFolha,
+      );
+      if (!cadastro) throw new Error("Cadastro não encontrado na empresa ativa.");
+      for (let offset = 0; ; offset += 500) {
+        const { data: pagina, error } = await supabase
+          .from("presencas_diarias" as "financeiro_lancamentos")
+          .select("funcionario,data")
+          .eq("empresa_id", empresa)
+          .is("colaborador_id" as "empresa_id", null)
+          .gte("data", inicio.toISOString().slice(0, 10))
+          .lt("data", fim.toISOString().slice(0, 10))
+          .order("id", { ascending: true })
+          .range(offset, offset + 499);
+        if (error) throw error;
+        const linhas = (pagina ?? []) as unknown as Record<string, unknown>[];
+        if (
+          linhas.some(
+            (r) => normalizarNome(String(r["funcionario"])) === normalizarNome(cadastro.titulo),
+          )
+        )
+          throw new Error(
+            "Há presença antiga sem identificação para este nome. Confira e vincule-a antes de fechar a folha.",
+          );
+        if (linhas.length < 500) break;
+      }
+      const locais = await listarPresencasEmpresa(empresa, session.user.id);
+      const pendentes = locais.filter(
+        (p) =>
+          (p.colaboradorId === colaboradorFolha ||
+            (!p.colaboradorId &&
+              normalizarNome(p.funcionarioNome) === normalizarNome(cadastro.titulo))) &&
+          !p.sincronizadaEm &&
+          p.data >= inicio.toISOString().slice(0, 10) &&
+          p.data < fim.toISOString().slice(0, 10),
+      );
+      if (pendentes.length)
+        throw new Error(
+          `${pendentes.length} presença(s) pendente(s) neste aparelho; sincronize antes de calcular.`,
+        );
+      if (
+        registros.some(
+          (r) =>
+            !["presente", "meio_dia", "falta_dia_todo", "falta_justificada"].includes(
+              String(r["status"]),
+            ) || !["08h", "14h"].includes(String(r["turno"])),
+        )
+      )
+        throw new Error("Há presença com status ou turno inválido; confira antes de calcular.");
+      const presencas = registros.map((r): PresencaFechamento => ({
+        id: String(r["id"]),
+        empresaId: String(r["empresa_id"]),
+        colaboradorId: String(r["colaborador_id"]),
+        competencia: String(r["data"]).slice(0, 7),
+        data: String(r["data"]),
+        turno: r["turno"] as PresencaFechamento["turno"],
+        status: r["status"] as PresencaFechamento["status"],
+        sincronizada: true,
+      }));
+      if (ativo) {
+        setPresencasFolha(presencas);
+        setChavePresencas(`${empresa}:${colaboradorFolha}:${competencia}`);
+        setEstadoPresencas("Presenças sincronizadas carregadas. Confira antes de fechar.");
+      }
+    };
+    void consultar().catch((erro) => {
+      if (ativo)
+        setEstadoPresencas(
+          erro instanceof Error ? erro.message : "Não foi possível consultar presenças.",
+        );
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [
+    modalAberto,
+    modoCadastroColaborador,
+    subabaAtiva,
+    empresa,
+    colaboradorFolha,
+    session?.user.id,
+    data,
+    lancamentos,
+  ]);
+
+  const resumoPresenca = useMemo(() => {
+    if (
+      !empresa ||
+      !colaboradorFolha ||
+      chavePresencas !== `${empresa}:${colaboradorFolha}:${data.slice(0, 7)}`
+    )
+      return null;
+    try {
+      return calcularFaltasGerenciais({
+        identidade: {
+          empresaId: empresa,
+          colaboradorId: colaboradorFolha,
+          competencia: data.slice(0, 7),
+        },
+        valorDiaCentavos: Math.round(((parseFloat(salarioBase) || 0) * 100) / 30),
+        presencas: presencasFolha,
+        dsr: { habilitado: dsrHabilitado },
+      });
+    } catch {
+      return null;
     }
+  }, [empresa, colaboradorFolha, chavePresencas, data, salarioBase, presencasFolha, dsrHabilitado]);
+
+  useEffect(() => {
+    if (subabaAtiva !== "funcionarios" || modoCadastroColaborador) return;
+    const sb = parseFloat(salarioBase) || 0;
+    const encargos = estimarEncargosFolha(Math.round(sb * 100), data.slice(0, 7), vinculoFolha);
+    if (encargos.inssCentavos === null || !resumoPresenca) {
+      setValor("");
+      return;
+    }
+    const liquido =
+      sb +
+      (parseFloat(adicionais) || 0) -
+      encargos.inssCentavos / 100 -
+      (parseFloat(descontos) || 0) -
+      (resumoPresenca.descontoFaltasCentavos + (resumoPresenca.descontoDsrCentavos ?? 0)) / 100;
+    setValor(liquido >= 0 ? liquido.toFixed(2) : "");
   }, [
     salarioBase,
     adicionais,
     descontos,
-    faltasInjustificadas,
     subabaAtiva,
     modoCadastroColaborador,
     data,
     vinculoFolha,
+    resumoPresenca,
   ]);
 
-  async function carregar() {
+  const carregar = useCallback(async () => {
     if (!empresa) {
       setLoading(false);
       setLancamentos([]);
@@ -240,11 +407,11 @@ export function FinanceiroPagina() {
       setLancamentos([]);
     }
     setLoading(false);
-  }
+  }, [empresa]);
 
   useEffect(() => {
     void carregar();
-  }, [empresa]);
+  }, [carregar]);
 
   function abrirNovo() {
     if (somenteLeitura && subabaAtiva !== "despesas") {
@@ -252,6 +419,8 @@ export function FinanceiroPagina() {
       return;
     }
     setEditandoId(null);
+    setColaboradorFolha("");
+    setDsrHabilitado(true);
     setModoCadastroColaborador(false);
     setTitulo(subabaAtiva === "funcionarios" ? "Colaborador / Salário" : "");
     setCategoria(
@@ -283,7 +452,6 @@ export function FinanceiroPagina() {
     setDiaPagamento("30");
     setDescontos("0");
     setAdicionais("0");
-    setFaltasInjustificadas("0");
     setVinculoFolha("nao_informado");
     setQuantidade("1");
     setValorUnitario("");
@@ -293,6 +461,8 @@ export function FinanceiroPagina() {
   }
 
   function abrirCadastroColaborador() {
+    setDsrHabilitado(true);
+    setColaboradorFolha("");
     setSubabaAtiva("funcionarios");
     setEditandoId(null);
     setModoCadastroColaborador(true);
@@ -316,7 +486,6 @@ export function FinanceiroPagina() {
     setDiaPagamento("30");
     setDescontos("0");
     setAdicionais("0");
-    setFaltasInjustificadas("0");
     setVinculoFolha("nao_informado");
     setModalAberto(true);
   }
@@ -349,8 +518,9 @@ export function FinanceiroPagina() {
     setDiaPagamento(item.detalhes?.dia_pagamento || "30");
     setDescontos(item.detalhes?.descontos?.toString() || "0");
     setAdicionais(item.detalhes?.adicionais?.toString() || "0");
-    setFaltasInjustificadas(item.detalhes?.faltas_injustificadas?.toString() || "0");
     setVinculoFolha(item.detalhes?.vinculo ?? "nao_informado");
+    setColaboradorFolha(item.detalhes?.colaborador_id ?? "");
+    setDsrHabilitado(item.detalhes?.dsr_habilitado ?? true);
     setQuantidade(item.detalhes?.quantidade?.toString() || "1");
     setValorUnitario(item.detalhes?.valor_unitario?.toString() || "");
     setFornecedor(item.detalhes?.fornecedor || "");
@@ -381,9 +551,15 @@ export function FinanceiroPagina() {
         );
         return;
       }
-      if ((parseInt(faltasInjustificadas) || 0) > 0) {
+      if (!resumoPresenca) {
+        toast.error("Confira o colaborador e a sincronização das presenças antes de calcular.");
+        return;
+      }
+      if (
+        fechamentoDuplicado(lancamentos, empresa, colaboradorFolha, data.slice(0, 7), editandoId)
+      ) {
         toast.error(
-          "O cálculo de faltas por data e DSR ainda precisa ser integrado e conferido. Este fechamento não pode ser calculado automaticamente.",
+          "Já existe fechamento para este colaborador e competência; consulte o histórico.",
         );
         return;
       }
@@ -435,9 +611,12 @@ export function FinanceiroPagina() {
       const fgtsCalc = encargos.fgtsCentavos === null ? undefined : encargos.fgtsCentavos / 100;
       const ad = parseFloat(adicionais) || 0;
       const desc = parseFloat(descontos) || 0;
-      const faltas = parseInt(faltasInjustificadas) || 0;
-      const descontoFaltasDsr = 0; // Não presumir DSR sem registros de presença e jornada conferidos.
-      const liquido = sb > 0 && inssCalc !== undefined ? sb + ad - inssCalc - desc : numValor;
+      const faltas = resumoPresenca ? resumoPresenca.meiosDias / 2 : 0;
+      const descontoFaltasDsr = resumoPresenca
+        ? (resumoPresenca.descontoFaltasCentavos + (resumoPresenca.descontoDsrCentavos ?? 0)) / 100
+        : 0;
+      const liquido =
+        sb > 0 && inssCalc !== undefined ? sb + ad - inssCalc - desc - descontoFaltasDsr : numValor;
 
       const payload = {
         empresa_id: empresa,
@@ -457,6 +636,7 @@ export function FinanceiroPagina() {
                 ...(anterior?.detalhes ?? {}),
                 salario_base: sb,
                 vinculo: vinculoFolha,
+                dsr_habilitado: dsrHabilitado,
                 inss: inssCalc ?? anterior?.detalhes?.inss,
                 fgts: fgtsCalc ?? anterior?.detalhes?.fgts,
                 descontos: desc,
@@ -476,7 +656,9 @@ export function FinanceiroPagina() {
                 tipo_registro: modoCadastroColaborador
                   ? ("cadastro" as const)
                   : (anterior?.detalhes?.tipo_registro ?? ("folha" as const)),
-                colaborador_id: anterior?.detalhes?.colaborador_id ?? crypto.randomUUID(),
+                colaborador_id: modoCadastroColaborador
+                  ? (anterior?.detalhes?.colaborador_id ?? crypto.randomUUID())
+                  : colaboradorFolha,
                 faltas_injustificadas: faltas,
                 desconto_faltas_dsr: descontoFaltasDsr,
               }
@@ -1044,13 +1226,77 @@ export function FinanceiroPagina() {
                       conferência manual.
                     </p>
                   )}
-                  {(parseInt(faltasInjustificadas) || 0) > 0 && (
-                    <p role="alert" className="text-sm text-destructive">
-                      Faltas e DSR por semana ainda exigem integração e conferência; cálculo
-                      automático bloqueado.
-                    </p>
+                  {!modoCadastroColaborador && (
+                    <div className="space-y-2 rounded border p-3 text-sm">
+                      <label>
+                        Colaborador cadastrado
+                        <select
+                          aria-label="Colaborador da folha"
+                          className="h-10 w-full rounded border bg-background"
+                          value={colaboradorFolha}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setColaboradorFolha(id);
+                            const c = lancamentos.find(
+                              (item) =>
+                                item.detalhes?.tipo_registro === "cadastro" &&
+                                item.detalhes?.colaborador_id === id,
+                            );
+                            if (c) {
+                              setTitulo(c.titulo);
+                              setSalarioBase(String(c.detalhes?.salario_base ?? ""));
+                              setVinculoFolha(c.detalhes?.vinculo ?? "nao_informado");
+                              setDsrHabilitado(c.detalhes?.dsr_habilitado ?? true);
+                            }
+                          }}
+                        >
+                          <option value="">Selecione</option>
+                          {lancamentos
+                            .filter(
+                              (c) =>
+                                c.detalhes?.tipo_registro === "cadastro" &&
+                                c.detalhes?.colaborador_id,
+                            )
+                            .map((c) => (
+                              <option key={c.id} value={c.detalhes.colaborador_id}>
+                                {c.titulo}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label className="flex gap-2">
+                        <input
+                          type="checkbox"
+                          checked={dsrHabilitado}
+                          onChange={(e) => setDsrHabilitado(e.target.checked)}
+                        />{" "}
+                        Descontar DSR na semana com falta injustificada (jornada de referência: 44
+                        h: segunda a sexta 8 h e sábado 4 h).
+                      </label>
+                      <p role="status">{estadoPresencas}</p>
+                      {resumoPresenca && (
+                        <p>
+                          Faltas: {(resumoPresenca.descontoFaltasCentavos / 100).toFixed(2)} · DSR:{" "}
+                          {((resumoPresenca.descontoDsrCentavos ?? 0) / 100).toFixed(2)} · Faltas:{" "}
+                          {resumoPresenca.diasInteiros} · Meios dias:{" "}
+                          {resumoPresenca.meiosDiasSomente} · Justificadas:{" "}
+                          {resumoPresenca.justificadas}
+                        </p>
+                      )}
+                    </div>
                   )}
 
+                  {modoCadastroColaborador && (
+                    <label className="flex gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={dsrHabilitado}
+                        onChange={(e) => setDsrHabilitado(e.target.checked)}
+                      />{" "}
+                      Descontar DSR na semana com falta injustificada (jornada de referência: 44 h,
+                      segunda a sábado).
+                    </label>
+                  )}
                   {modoCadastroColaborador && (
                     <div className="space-y-1">
                       <Label>Nome completo</Label>
@@ -1202,16 +1448,6 @@ export function FinanceiroPagina() {
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <Label>Faltas Injustificadas</Label>
-                      <Input
-                        aria-label="Faltas injustificadas"
-                        type="number"
-                        min="0"
-                        value={faltasInjustificadas}
-                        onChange={(e) => setFaltasInjustificadas(e.target.value)}
-                      />
-                    </div>
                     <div className="space-y-1">
                       <Label>Adicionais / Prêmios</Label>
                       <Input
