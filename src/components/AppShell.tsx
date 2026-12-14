@@ -52,9 +52,7 @@ const navBase = (papel: Papel) => {
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
   if (papel === "gerente_patio") return [serraria, presenca, relatorios];
   if (papel === "gerente_escritorio") return [
-    ...nav, mapa, toras, patios, carga,
-    { to: "/historico" as const, label: "Cargas", icon: Truck },
-    financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, presenca, registros,
+    ...nav, financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, presenca, registros,
   ];
   return [inicio];
 };
