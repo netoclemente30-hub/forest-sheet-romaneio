@@ -75,21 +75,21 @@ function PresencaPage() {
       if (error) throw error;
       const porPessoa = new Map<string, ColaboradorLocal>();
       const perfisCadastro = new Set<string>();
-      for (const row of (dados ?? []) as Array<Record<string, unknown>>) {
-        const nome = String(row.titulo ?? "").trim();
+      for (const row of (dados ?? []) as unknown as Array<Record<string, unknown>>) {
+        const nome = String(row["titulo"] ?? "").trim();
         if (nome.length < 2) continue;
         const chaveNome = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-        const idFinanceiro = String(row.colaborador_id ?? "").trim();
+        const idFinanceiro = String(row["colaborador_id"] ?? "").trim();
         const id = `financeiro:${idFinanceiro || chaveNome}`;
         const chave = idFinanceiro || chaveNome;
         const candidato: ColaboradorLocal = {
-          id, empresaId: empresa, nome, funcao: String(row.cargo ?? "Colaborador"),
-          equipe: null, observacoes: null, ativo: row.status_colaborador !== "demitido",
-          origem: "financeiro", criadoEm: String(row.criado_em ?? new Date().toISOString()),
-          atualizadoEm: String(row.criado_em ?? new Date().toISOString()),
+          id, empresaId: empresa, nome, funcao: String(row["cargo"] ?? "Colaborador"),
+          equipe: null, observacoes: null, ativo: row["status_colaborador"] !== "demitido",
+          origem: "financeiro", criadoEm: String(row["criado_em"] ?? new Date().toISOString()),
+          atualizadoEm: String(row["criado_em"] ?? new Date().toISOString()),
         };
         const anterior = porPessoa.get(chave);
-        const cadastro = row.tipo_registro === "cadastro";
+        const cadastro = row["tipo_registro"] === "cadastro";
         if (!anterior || (cadastro && !perfisCadastro.has(chave))) {
           porPessoa.set(chave, candidato);
           if (cadastro) perfisCadastro.add(chave);
@@ -120,10 +120,10 @@ function PresencaPage() {
         if (!error && nuvem) {
           for (const row of nuvem) {
             const remote: PresencaLocal = {
-              id: String(row.id), empresaId: String(row.empresa_id), funcionarioId: String(row.registrado_por),
-              funcionarioNome: String(row.funcionario), data: String(row.data), turno: row.turno as "08h" | "14h",
-              status: row.status as PresencaStatus, justificativa: row.justificativa == null ? null : String(row.justificativa),
-              criadoEm: String(row.criado_em), sincronizadaEm: String(row.criado_em),
+              id: String(row["id"]), empresaId: String(row["empresa_id"]), funcionarioId: String(row["registrado_por"]),
+              funcionarioNome: String(row["funcionario"]), data: String(row["data"]), turno: row["turno"] as "08h" | "14h",
+              status: row["status"] as PresencaStatus, justificativa: row["justificativa"] == null ? null : String(row["justificativa"]),
+              criadoEm: String(row["criado_em"]), sincronizadaEm: String(row["criado_em"]),
             };
             await guardarPresencaLocal(remote);
           }

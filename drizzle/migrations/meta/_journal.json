@@ -379,6 +379,13 @@
       "when": 1796949577480,
       "tag": "0053_concluir_toras_virtuais_romaneio",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797206590533,
+      "tag": "0054_rota_padrao_autex",
+      "breakpoints": true
     }
   ]
 }

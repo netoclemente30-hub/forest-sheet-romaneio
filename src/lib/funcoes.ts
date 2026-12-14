@@ -68,8 +68,10 @@ export function papelDoUsuario(
 }
 
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
-  if (papel === "superadmin" || papel === "admin_empresa") return true;
-  if (papel === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
+  // Cópia sem estreitamento de tipo: as regras abaixo continuam comparando todos os papéis.
+  const informado: Papel = papel;
+  if (informado === "superadmin" || informado === "admin_empresa") return true;
+  if (informado === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
   if (pathname === "/ajuda") return true;
   if (pathname === "/") return papel === "gerente_escritorio";
   if (pathname === "/cortador" || pathname.startsWith("/cortador/")) return pode(papel, "mapa_ver");

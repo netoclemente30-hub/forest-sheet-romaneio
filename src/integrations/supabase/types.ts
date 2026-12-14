@@ -201,6 +201,7 @@ export type Database = {
           encerrado: boolean
           limites_especies: Json | null
           numero: string
+          rota_padrao: string
         }
         ComputedFields: never
         Insert: {
@@ -210,6 +211,7 @@ export type Database = {
           encerrado?: boolean
           limites_especies?: Json | null
           numero: string
+          rota_padrao?: string
         }
         Update: {
           created_at?: string
@@ -218,6 +220,7 @@ export type Database = {
           encerrado?: boolean
           limites_especies?: Json | null
           numero?: string
+          rota_padrao?: string
         }
         Relationships: [
           {
