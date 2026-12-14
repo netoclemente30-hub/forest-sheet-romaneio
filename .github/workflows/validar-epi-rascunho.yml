@@ -1,0 +1,16 @@
+name: Validar estoque de EPI
+on:
+  pull_request:
+    branches: [main]
+    paths: ["src/lib/epi-estoque*", ".github/workflows/validar-epi-rascunho.yml"]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test src/lib/epi-estoque.test.ts
+      - run: bun run build
