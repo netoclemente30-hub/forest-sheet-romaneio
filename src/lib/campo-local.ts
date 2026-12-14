@@ -58,6 +58,46 @@ function transacionar<T>(store: Store, mode: IDBTransactionMode, executar: (s: I
 }
 
 export const guardarPresencaLocal = (registro: PresencaLocal) => transacionar("presencas", "readwrite", (s) => s.put(registro));
+// Mescla em uma única transação: um download nunca substitui edição pendente.
+export async function mesclarPresencasRemotas(empresaId: string, usuarioId: string, remotas: PresencaLocal[]) {
+  const db = await abrir();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("presencas", "readwrite");
+      const store = tx.objectStore("presencas");
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const locais = req.result as PresencaLocal[];
+        for (const remota of remotas) {
+          if (remota.empresaId !== empresaId || remota.funcionarioId !== usuarioId) continue;
+          const conflito = locais.some((local) => !local.sincronizadaEm &&
+            (local.id === remota.id || (local.empresaId === empresaId && local.funcionarioId === usuarioId &&
+              local.data === remota.data && local.turno === remota.turno && local.funcionarioNome === remota.funcionarioNome)));
+          if (!conflito && !locais.some(local => local.id === remota.id && (local.empresaId !== empresaId || local.funcionarioId !== usuarioId))) store.put(remota);
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Falha ao atualizar presenças locais."));
+    });
+  } finally { db.close(); }
+}
+
+// Uma edição feita durante o envio continua pendente, inclusive em outra aba.
+export async function confirmarPresencaEnviada(enviada: PresencaLocal) {
+  const db = await abrir();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("presencas", "readwrite");
+      const store = tx.objectStore("presencas");
+      const req = store.get(enviada.id);
+      req.onsuccess = () => {
+        if (JSON.stringify(req.result) === JSON.stringify(enviada)) store.put({ ...enviada, sincronizadaEm: new Date().toISOString() });
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Falha ao confirmar presença local."));
+    });
+  } finally { db.close(); }
+}
 export const guardarColaboradorLocal = (registro: ColaboradorLocal) => transacionar("colaboradores", "readwrite", (s) => s.put(registro));
 export async function sincronizarColaboradoresFinanceiros(empresaId: string, registros: ColaboradorLocal[]) {
   const db = await abrir();
