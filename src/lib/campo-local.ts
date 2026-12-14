@@ -69,11 +69,11 @@ export async function mesclarPresencasRemotas(empresaId: string, usuarioId: stri
       req.onsuccess = () => {
         const locais = req.result as PresencaLocal[];
         for (const remota of remotas) {
-          if (remota.empresaId !== empresaId || remota.funcionarioId !== usuarioId) continue;
+          if (remota.empresaId !== empresaId) continue;
           const conflito = locais.some((local) => !local.sincronizadaEm &&
-            (local.id === remota.id || (local.empresaId === empresaId && local.funcionarioId === usuarioId &&
+            (local.id === remota.id || (local.empresaId === empresaId &&
               local.data === remota.data && local.turno === remota.turno && local.funcionarioNome === remota.funcionarioNome)));
-          if (!conflito && !locais.some(local => local.id === remota.id && (local.empresaId !== empresaId || local.funcionarioId !== usuarioId))) store.put(remota);
+          if (!conflito && !locais.some(local => local.id === remota.id && (local.empresaId !== empresaId))) store.put(remota);
         }
       };
       tx.oncomplete = () => resolve();
@@ -127,6 +127,12 @@ export const listarColaboradoresLocais = async (empresaId: string) =>
 export const listarPresencasLocais = async (empresaId: string, funcionarioId: string) =>
   (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll()))
     .filter((p) => p.empresaId === empresaId && p.funcionarioId === funcionarioId)
+    .sort((a, b) => b.data.localeCompare(a.data) || a.turno.localeCompare(b.turno));
+// A fila pendente continua vinculada ao usuário que a criou; registros da nuvem
+// já confirmados podem ser consultados por outros usuários autorizados da empresa.
+export const listarPresencasEmpresa = async (empresaId: string, usuarioId: string) =>
+  (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll()))
+    .filter((p) => p.empresaId === empresaId && (Boolean(p.sincronizadaEm) || p.funcionarioId === usuarioId))
     .sort((a, b) => b.data.localeCompare(a.data) || a.turno.localeCompare(b.turno));
 export const guardarFotoLocal = (foto: FotoGeorreferenciada) => transacionar("fotos", "readwrite", (s) => s.put(foto));
 export const listarFotosRastro = async (empresaId: string, autex: string, rastroId: string) =>

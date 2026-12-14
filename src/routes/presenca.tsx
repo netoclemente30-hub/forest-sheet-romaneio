@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
 import { pode } from "@/lib/funcoes";
-import { guardarColaboradorLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarColaboradoresLocais, listarPresencasLocais, sincronizarColaboradoresFinanceiros, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
+import { guardarColaboradorLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarColaboradoresLocais, listarPresencasLocais, listarPresencasEmpresa, sincronizarColaboradoresFinanceiros, type ColaboradorLocal, type PresencaLocal, type PresencaStatus } from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/presenca")({
@@ -110,15 +110,22 @@ function PresencaPage() {
 
   const atualizar = useCallback(async () => {
     if (!empresa || !usuario) { setRegistros([]); return; }
-    let locais = await listarPresencasLocais(empresa, usuario);
+    let locais = await listarPresencasEmpresa(empresa, usuario);
     if (navigator.onLine) {
       try {
         const tabela = supabase.from("presencas_diarias" as never) as unknown as {
-          select: (fields: string) => { eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } } };
+          select: (fields: string) => { eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => { order: (column: string, options: { ascending: boolean }) => { range: (from: number, to: number) => Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } } } };
         };
-        const { data: nuvem, error } = await tabela.select("id,empresa_id,registrado_por,funcionario,data,turno,status,justificativa,criado_em")
-          .eq("empresa_id", empresa).order("data", { ascending: false }).limit(400);
-        if (!error && nuvem) {
+        const nuvem: Record<string, unknown>[] = [];
+        let error: { message: string } | null = null;
+        for (let inicio = 0; ; inicio += 500) {
+          const pagina = await tabela.select("id,empresa_id,registrado_por,funcionario,data,turno,status,justificativa,criado_em")
+            .eq("empresa_id", empresa).order("data", { ascending: false }).order("id", { ascending: true }).range(inicio, inicio + 499);
+          if (pagina.error) { error = pagina.error; break; }
+          nuvem.push(...(pagina.data ?? []));
+          if ((pagina.data?.length ?? 0) < 500) break;
+        }
+        if (!error) {
           const remotas = nuvem.map((row): PresencaLocal => ({
               id: String(row["id"]), empresaId: String(row["empresa_id"]), funcionarioId: String(row["registrado_por"]),
               funcionarioNome: String(row["funcionario"]), data: String(row["data"]), turno: row["turno"] as "08h" | "14h",
@@ -126,7 +133,7 @@ function PresencaPage() {
               criadoEm: String(row["criado_em"]), sincronizadaEm: String(row["criado_em"]),
             }));
           await mesclarPresencasRemotas(empresa, usuario, remotas);
-          locais = await listarPresencasLocais(empresa, usuario);
+          locais = await listarPresencasEmpresa(empresa, usuario);
         } else if (error) setAvisoSincronizacao(`Não foi possível consultar presenças na nuvem: ${error.message}. Os registros locais foram preservados.`);
       } catch { setAvisoSincronizacao("Não foi possível consultar presenças na nuvem. Os registros locais foram preservados."); }
     }
@@ -140,8 +147,10 @@ function PresencaPage() {
       const tabela = supabase.from("presencas_diarias" as never) as unknown as {
         upsert: (row: Record<string, unknown>, options: { onConflict: string }) => Promise<{ error: { message: string } | null }>;
       };
+      const { data: sessaoAtual, error: erroSessao } = await supabase.auth.getSession();
+      if (erroSessao || sessaoAtual.session?.user.id !== usuario) throw new Error("A sessão mudou. A presença continua pendente neste aparelho.");
       const { error } = await tabela.upsert({
-        id: p.id, empresa_id: p.empresaId, registrado_por: p.funcionarioId, funcionario: p.funcionarioNome,
+        id: p.id, empresa_id: p.empresaId, registrado_por: usuario, funcionario: p.funcionarioNome,
         data: p.data, turno: p.turno, status: p.status, justificativa: p.justificativa,
       }, { onConflict: "empresa_id,funcionario,data,turno" });
       if (error) { setAvisoSincronizacao(`Presenças pendentes: ${error.message}. Os registros permanecem neste aparelho.`); throw new Error(error.message); }
@@ -160,6 +169,15 @@ function PresencaPage() {
   }, [sincronizar]);
 
   const doDia = useMemo(() => registros.filter((p) => p.data === data), [registros, data]);
+
+  function corrigirPresenca(p: PresencaLocal) {
+    setData(p.data);
+    setTurno(p.turno);
+    setFuncionario(p.funcionarioNome);
+    setColaboradorSelecionado("manual");
+    setStatus(p.status);
+    setJustificativa(p.justificativa ?? "");
+  }
 
   function abrirFicha(colaborador?: ColaboradorLocal) {
     setFichaId(colaborador?.id ?? null);
@@ -267,7 +285,7 @@ function PresencaPage() {
         <Button type="button" size="sm" variant="ghost" onClick={() => void alternarAtivo(c)}>{c.ativo ? "Inativar" : "Reativar"}</Button></>}
       </div>)}</div> : <p className="text-sm text-muted-foreground">Nenhuma ficha cadastrada nesta empresa.</p>}
     </section>
-    <section aria-label="Registros do dia" className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Chamada de {data}</h2><div className="mt-2 divide-y">{(["08h", "14h"] as const).map((h) => <div key={h} className="py-3"><h3 className="font-medium">{h}</h3>{doDia.filter((p) => p.turno === h).length ? doDia.filter((p) => p.turno === h).map((p) => <div key={p.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{p.funcionarioNome}</span><span>{STATUS.find((s) => s.valor === p.status)?.label}{p.justificativa ? ` · ${p.justificativa}` : ""}</span><span className="text-muted-foreground">{p.sincronizadaEm ? "sincronizada" : "somente neste aparelho"}</span></div>) : <p className="py-2 text-sm text-muted-foreground">Nenhuma presença registrada</p>}</div>)}</div></section>
+    <section aria-label="Registros do dia" className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Chamada de {data}</h2><div className="mt-2 divide-y">{(["08h", "14h"] as const).map((h) => <div key={h} className="py-3"><h3 className="font-medium">{h}</h3>{doDia.filter((p) => p.turno === h).length ? doDia.filter((p) => p.turno === h).map((p) => <div key={p.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{p.funcionarioNome}</span><span>{STATUS.find((s) => s.valor === p.status)?.label}{p.justificativa ? ` · ${p.justificativa}` : ""}</span><span className="text-muted-foreground">{p.sincronizadaEm ? "sincronizada" : "somente neste aparelho"}</span><Button type="button" size="sm" variant="outline" onClick={() => corrigirPresenca(p)}>Corrigir</Button></div>) : <p className="py-2 text-sm text-muted-foreground">Nenhuma presença registrada</p>}</div>)}</div></section>
     {fichaAberta && <div role="dialog" aria-modal="true" aria-labelledby="titulo-ficha-colaborador" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3">
       <section className="w-full max-w-lg space-y-4 rounded-xl border bg-card p-4 shadow-xl">
         <header><h2 id="titulo-ficha-colaborador" className="text-lg font-bold">{fichaId ? "Editar ficha do colaborador" : "Cadastrar colaborador"}</h2><p className="text-sm text-muted-foreground">Dados da equipe da empresa ativa; ficam disponíveis offline neste aparelho.</p></header>

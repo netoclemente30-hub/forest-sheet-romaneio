@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { guardarFotoLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarFotosRastro, listarPresencasLocais } from "./campo-local";
+import { guardarFotoLocal, guardarPresencaLocal, mesclarPresencasRemotas, confirmarPresencaEnviada, listarFotosRastro, listarPresencasEmpresa, listarPresencasLocais } from "./campo-local";
 
 beforeEach(() => indexedDB.deleteDatabase("gestor-florestal-campo-v1"));
 
@@ -30,6 +30,20 @@ describe("persistência local de campo", () => {
     expect(await listarPresencasLocais("empresa-a", "usuario-a")).toEqual([editada]);
     await confirmarPresencaEnviada(editada);
     expect((await listarPresencasLocais("empresa-a", "usuario-a"))[0]?.sincronizadaEm).toBeTruthy();
+  });
+  it("exibe registros sincronizados da empresa de outros operadores sem enviar pendências deles", async () => {
+    const remoto = { id: "remoto", empresaId: "e1", funcionarioId: "outro", funcionarioNome: "João", data: "2026-12-12", turno: "08h" as const, status: "presente" as const, justificativa: null, criadoEm: "2026-12-12T08:00:00Z", sincronizadaEm: "2026-12-12T09:00:00Z" };
+    await guardarPresencaLocal({ ...remoto, id: "pendente-outro", funcionarioNome: "Ana", sincronizadaEm: null });
+    await mesclarPresencasRemotas("e1", "gerente", [remoto, { ...remoto, id: "outra-empresa", empresaId: "e2" }]);
+    expect(await listarPresencasEmpresa("e1", "gerente")).toEqual([remoto]);
+    expect(await listarPresencasLocais("e1", "gerente")).toEqual([]);
+    expect(await listarPresencasEmpresa("e2", "gerente")).toEqual([]);
+  });
+  it("não substitui correção pendente por registro remoto de outro operador", async () => {
+    const pendente = { id: "mesmo", empresaId: "e1", funcionarioId: "gerente", funcionarioNome: "Ana", data: "2026-12-12", turno: "08h" as const, status: "meio_dia" as const, justificativa: null, criadoEm: "2026-12-12T08:00:00Z", sincronizadaEm: null };
+    await guardarPresencaLocal(pendente);
+    await mesclarPresencasRemotas("e1", "gerente", [{ ...pendente, funcionarioId: "outro", status: "presente", sincronizadaEm: "2026-12-12T10:00:00Z" }]);
+    expect(await listarPresencasEmpresa("e1", "gerente")).toEqual([pendente]);
   });
   it("persiste fotografias originais isoladas por empresa, AUTEX e rastro", async () => {
     await guardarFotoLocal({ id: "1", empresaId: "e1", autex: "A", rastroId: "r1", blob: new Blob(["foto"]), nome: "campo.jpg", mimeType: "image/jpeg", lat: -8, lng: -63, utmZona: 20, utmHemisferio: "S", utmLeste: 320000, utmNorte: 9000000, precisao: 5, capturadaEm: "2026-12-12T15:00:00Z", arvoreNumero: 44, especie: "Cedro", explanadaNome: null });
