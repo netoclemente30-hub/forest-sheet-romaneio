@@ -47,6 +47,8 @@ import { gerarGpx, gerarKml } from "@/lib/trilhas-exportacao";
 import { salvarArquivo } from "@/lib/arquivo";
 import { guardarFotoLocal, listarFotosAutex, type FotoGeorreferenciada } from "@/lib/campo-local";
 import { gerarKmzComFotos, gerarZipFotosExif } from "@/lib/exportacao-fotos";
+import { criarFotoMarcada } from "@/lib/foto-marcada";
+import { rotularRastros } from "@/lib/rotulos-rastro";
 import { listarExplanadas } from "@/lib/explanadas";
 import { baixarMapaPdf, mapaPdfQuery } from "@/lib/mapa-pdf";
 
@@ -54,6 +56,19 @@ function textoErroGps(codigo: number): string {
   if (codigo === 1) return "Permita o acesso à localização do aparelho para usar o mapa";
   if (codigo === 3) return "O GPS demorou para responder. Vá para um lugar aberto e tente novamente";
   return "GPS indisponível. Ative a localização do aparelho e tente novamente";
+}
+
+function MiniaturaFotoCampo({ foto, rastro }: { foto: FotoGeorreferenciada; rastro: string }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const nova = URL.createObjectURL(foto.blobMarcado ?? foto.blob);
+    setUrl(nova);
+    return () => URL.revokeObjectURL(nova);
+  }, [foto.blobMarcado, foto.blob]);
+  return <figure className="min-w-0 space-y-1">
+    {url && <img src={url} alt={`${rastro} · foto com coordenadas ${foto.lat.toFixed(6)}, ${foto.lng.toFixed(6)}`} className="aspect-square w-full rounded-md object-cover" />}
+    <figcaption className="text-xs text-muted-foreground">{rastro} · {foto.lat.toFixed(5)}, {foto.lng.toFixed(5)}{foto.precisao == null ? "" : ` · ±${Math.round(foto.precisao)} m`}</figcaption>
+  </figure>;
 }
 
 export function MapaExploracao({ autex, arvores: inventario, encerrado }: { autex: string; arvores: Arvore[]; encerrado: boolean }) {
@@ -179,14 +194,6 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   }, [rastreando, empresa, autex, pontosAtivos]);
 
   useEffect(() => {
-    if (!empresa) { setFotosRastro([]); return; }
-    let vigente = true;
-    void listarFotosAutex(empresa, autex).then((fotos) => { if (vigente) setFotosRastro(fotos); })
-      .catch(() => { if (vigente) toast.error("Não foi possível abrir as fotos locais desta AUTEX."); });
-    return () => { vigente = false; };
-  }, [empresa, autex]);
-
-  useEffect(() => {
     if (!telaCheia) return;
     const anterior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -204,6 +211,25 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
   const abatidas = useMemo(() => arvores.filter((a) => gruposMapa.get(a.id) === "abatidas"), [arvores, gruposMapa]);
   const todosPontos = useMemo(() => mesclarRastros<PontoRastro>(rastros.data ?? [], pontosAtivos), [rastros.data, pontosAtivos]);
   const pontosDaEmpresa = useMemo(() => todosPontos.filter((p) => !!empresa && p.empresa_id === empresa && p.autex === autex), [todosPontos, empresa, autex]);
+  useEffect(() => {
+    if (!empresa) { setFotosRastro([]); return; }
+    let vigente = true;
+    void listarFotosAutex(empresa, autex).then(async (fotos) => {
+      const rotulos = rotularRastros(pontosDaEmpresa);
+      const fotosComMarca: FotoGeorreferenciada[] = [];
+      for (const [indice, foto] of fotos.entries()) {
+        if (foto.blobMarcado) { fotosComMarca.push(foto); continue; }
+        const nomeRastro = rotulos.find((r) => r.id === foto.rastroId)?.nome ?? `Rastro ${rotulos.length + indice + 1}`;
+        try {
+          const atualizada = { ...foto, blobMarcado: await criarFotoMarcada(foto, nomeRastro) };
+          await guardarFotoLocal(atualizada);
+          fotosComMarca.push(atualizada);
+        } catch { fotosComMarca.push(foto); }
+      }
+      if (vigente) setFotosRastro(fotosComMarca);
+    }).catch(() => { if (vigente) toast.error("Não foi possível abrir as fotos locais desta AUTEX."); });
+    return () => { vigente = false; };
+  }, [empresa, autex, pontosDaEmpresa]);
   const distanciaAtiva = comprimentoRastro(pontosAtivos);
   const proximas = useMemo(() => arvoresProximas(arvoresVisiveis, atual, raio), [arvoresVisiveis, atual, raio]);
   const proximasArrasto = useMemo(() => {
@@ -230,6 +256,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     acoesProximasMapa(arvoresVisiveis, atual, podeAbater && !encerrado, podeArrastar && !encerrado,
       arrastosArvores.data ?? [], empresa),
     [arvoresVisiveis, atual, podeAbater, podeArrastar, encerrado, arrastosArvores.data, empresa]);
+  const acaoProxima = acoesProximas[0];
 
   const pontosArvores = useMemo(() => arvoresVisiveis.flatMap((a) => {
     const p = projecao.get(a.id);
@@ -244,12 +271,11 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
     ? rumoGraus(atual, { lat: Number(alvoNavegacao.latitude), lng: Number(alvoNavegacao.longitude) }) : null;
 
   const percursos = useMemo(() => {
-    const grupos = new Map<string, PontoRastro[]>();
-    for (const ponto of pontosDaEmpresa) {
-      const chave = ponto.sessao_id ?? "antigo";
-      grupos.set(chave, [...(grupos.get(chave) ?? []), ponto]);
-    }
-    return [...grupos.values()].map((pontos) => pontos.flatMap((p) => { const tela = projecao.get(p.id); return tela ? [`${tela.x},${tela.y}`] : []; }).join(" ")).filter((p) => p.includes(" "));
+    return rotularRastros(pontosDaEmpresa).map((rastro) => {
+      const pontos = rastro.pontos.flatMap((p) => { const tela = projecao.get(p.id); return tela ? [`${tela.x},${tela.y}`] : []; });
+      const primeiro = pontos[0]?.split(",").map(Number);
+      return { id: rastro.id, nome: rastro.nome, pontos: pontos.join(" "), inicio: primeiro ? { x: primeiro[0]!, y: primeiro[1]! } : null };
+    }).filter((p) => p.pontos.includes(" "));
   }, [pontosDaEmpresa, projecao]);
 
   function iniciarRastreio() {
@@ -289,7 +315,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
       const proximasExplanadas = (explanadas.data ?? []).flatMap((e) => e.latitude == null || e.longitude == null ? [] : [{ e, distancia: distanciaMetros(coordenada, { lat: Number(e.latitude), lng: Number(e.longitude) }) }]).sort((a, b) => a.distancia - b.distancia);
       const arvore = proximasArvores[0]?.distancia != null && proximasArvores[0].distancia <= 100 ? proximasArvores[0].a : null;
       const explanada = !arvore && proximasExplanadas[0]?.distancia != null && proximasExplanadas[0].distancia <= 100 ? proximasExplanadas[0].e : null;
-      const foto: FotoGeorreferenciada = {
+      let foto: FotoGeorreferenciada = {
         id: crypto.randomUUID(), empresaId: empresa, autex, rastroId: rastroFoto,
         blob: file, nome: file.name || `foto-${Date.now()}.jpg`, mimeType: file.type || "image/jpeg",
         lat: coordenada.lat, lng: coordenada.lng, utmZona: utm?.zona ?? null, utmHemisferio: utm?.hemisferio ?? null,
@@ -297,9 +323,13 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
         capturadaEm: coordenada.capturado_em ?? new Date().toISOString(), arvoreNumero: arvore?.numero ?? null,
         especie: arvore?.nome_vulgar ?? null, explanadaNome: explanada?.nome ?? null,
       };
+      const rotulos = rotularRastros(pontosDaEmpresa);
+      const nomeRastro = rotulos.find((r) => r.id === rastroFoto)?.nome ?? `Rastro ${rotulos.length + 1}`;
+      try { foto = { ...foto, blobMarcado: await criarFotoMarcada(foto, nomeRastro) }; }
+      catch { toast.warning("Foto original salva; não foi possível gravar a sobreposição nesta imagem."); }
       await guardarFotoLocal(foto);
       setFotosRastro((anteriores) => [...anteriores, foto].sort((a, b) => a.capturadaEm.localeCompare(b.capturadaEm)));
-      toast.success("Foto original e coordenadas guardadas neste aparelho.");
+      toast.success(foto.blobMarcado ? `Foto salva com coordenadas · ${nomeRastro}.` : "Foto original e coordenadas guardadas neste aparelho.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível guardar a foto."); }
     finally { fotoPendente.current = null; if (inputFoto.current) inputFoto.current.value = ""; }
   }
@@ -567,7 +597,7 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">{statusGps}</span>
               {rastreando && <span className="shrink-0 font-semibold text-destructive">● Rastreando · {pontosAtivos.length} pontos</span>}
-              {!rastreando && acoesProximas[0] && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acoesProximas[0].arvore)}>{acoesProximas[0].acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acoesProximas[0].acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
+              {!rastreando && acaoProxima && <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => abrirArvore(acaoProxima.arvore)}>{acaoProxima.acao === "arrastar" ? <Tractor className="size-4" /> : <TreePine className="size-4" />}{acaoProxima.acao === "arrastar" ? "Arrasto próximo" : "Abate próximo"}</Button>}
             </div>
             {podeRastrear && !encerrado && <div className="grid grid-cols-2 gap-2">
               <Button type="button" className="min-h-11" disabled={busy} onClick={rastreando ? pausarRastreio : pontosAtivos.length ? retomarRastreio : iniciarRastreio}>
@@ -598,7 +628,11 @@ export function MapaExploracao({ autex, arvores: inventario, encerrado }: { aute
       {(fotosRastro.length > 0 || (sessaoId && pontosDaEmpresa.some((p) => p.sessao_id === sessaoId))) && <section className="space-y-2 rounded-lg border bg-card p-3" aria-label="Fotos do rastro">
         <p className="text-sm font-medium">{fotosRastro.length} foto(s) guardada(s) neste aparelho</p>
         <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!pontosDaEmpresa.length && !fotosRastro.length} onClick={() => void exportarKmz()}><Download />Exportar KMZ com fotos</Button><Button type="button" size="sm" variant="outline" disabled={!fotosRastro.length} onClick={() => void exportarZipFotos()}><Download />Baixar Fotos (.ZIP)</Button></div>
-        <p className="text-xs text-muted-foreground">Fotos e metadados são locais a esta empresa/AUTEX/rastro. O KMZ e o ZIP são montados offline.</p>
+        {fotosRastro.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {fotosRastro.map((foto, indice) => <MiniaturaFotoCampo key={foto.id} foto={foto}
+            rastro={rotularRastros(pontosDaEmpresa).find((r) => r.id === foto.rastroId)?.nome ?? `Rastro ${indice + 1}`} />)}
+        </div>}
+        <p className="text-xs text-muted-foreground">As fotos marcadas mostram o logo, coordenadas GPS, precisão, data e rastro. ZIP mantém os originais e grava metadados GPS no EXIF de JPEG. Tudo é montado offline.</p>
       </section>}
 
       {!encerrado && <section className="space-y-3 rounded-xl border bg-card p-3">

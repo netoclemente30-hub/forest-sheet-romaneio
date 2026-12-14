@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import type { PontoRastro } from "./exploracao";
 import type { FotoGeorreferenciada } from "./campo-local";
+import { rotularRastros } from "./rotulos-rastro";
 
 const xml = (s: string) => s.replace(/[<>&'\"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 const coordenada = (lat: number, lng: number) => `${lng},${lat},0`;
@@ -18,21 +19,26 @@ function zipBlob(arquivos: Record<string, Uint8Array>, mime: string) {
 }
 
 function textoKml(rota: readonly PontoRastro[], fotos: readonly FotoGeorreferenciada[], nome: string) {
-  const linha = rota.length > 1
-    ? `<Placemark><name>${xml(nome)}</name><LineString><tessellate>1</tessellate><coordinates>${rota.map((p) => coordenada(p.lat, p.lng)).join(" ")}</coordinates></LineString></Placemark>` : "";
+  const rastros = rotularRastros(rota);
+  const linhas = rastros.filter((r) => r.pontos.length > 1).map((r) =>
+    `<Placemark><name>${xml(r.nome)}</name><LineString><tessellate>1</tessellate><coordinates>${r.pontos.map((p) => coordenada(p.lat, p.lng)).join(" ")}</coordinates></LineString></Placemark>`).join("");
+  const nomesRastros = new Map(rastros.map((r) => [r.id, r.nome]));
   const marcas = fotos.map((f, i) => {
-    const arquivo = `foto_${String(i + 1).padStart(3, "0")}_${nomeSeguro(f.nome)}`;
-    const legenda = `<b>${xml(f.arvoreNumero == null ? (f.explanadaNome ? `Explanada ${f.explanadaNome}` : "Foto de campo") : `Árvore ${f.arvoreNumero}${f.especie ? ` · ${f.especie}` : ""}`)}</b><br/>${xml(f.capturadaEm)}<br/>${f.lat.toFixed(7)}, ${f.lng.toFixed(7)}<br/>Precisão: ${f.precisao == null ? "não informada" : `${Math.round(f.precisao)} m`}<br/><img src="files/${xml(arquivo)}" width="640"/>`;
+    const arquivo = f.blobMarcado ? `foto_${String(i + 1).padStart(3, "0")}.jpg` : `foto_${String(i + 1).padStart(3, "0")}_${nomeSeguro(f.nome)}`;
+    const rastro = nomesRastros.get(f.rastroId) ?? "Rastro";
+    const legenda = `<b>${xml(f.arvoreNumero == null ? (f.explanadaNome ? `Explanada ${f.explanadaNome}` : "Foto de campo") : `Árvore ${f.arvoreNumero}${f.especie ? ` · ${f.especie}` : ""}`)}</b><br/>${xml(rastro)}<br/>${xml(f.capturadaEm)}<br/>${f.lat.toFixed(7)}, ${f.lng.toFixed(7)}<br/>Precisão: ${f.precisao == null ? "não informada" : `${Math.round(f.precisao)} m`}<br/><img src="files/${xml(arquivo)}" width="640"/>`;
     return `<Placemark><name>${xml(f.arvoreNumero == null ? `Foto ${i + 1}` : `Árvore ${f.arvoreNumero}`)}</name><description><![CDATA[${legenda.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]></description><Point><coordinates>${coordenada(f.lat, f.lng)}</coordinates></Point></Placemark>`;
   }).join("");
-  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(nome)}</name>${linha}${marcas}</Document></kml>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(nome)}</name>${linhas}${marcas}</Document></kml>`;
 }
 
 export async function gerarKmzComFotos(rota: readonly PontoRastro[], fotos: readonly FotoGeorreferenciada[], nome: string): Promise<Blob> {
   const arquivos: Record<string, Uint8Array> = { "doc.kml": strToU8(textoKml(rota, fotos, nome)) };
   for (let i = 0; i < fotos.length; i++) {
     const foto = fotos[i]!;
-    arquivos[`files/foto_${String(i + 1).padStart(3, "0")}_${nomeSeguro(foto.nome)}`] = await bytesBlob(foto.blob);
+    const marcada = foto.blobMarcado;
+    const caminho = marcada ? `files/foto_${String(i + 1).padStart(3, "0")}.jpg` : `files/foto_${String(i + 1).padStart(3, "0")}_${nomeSeguro(foto.nome)}`;
+    arquivos[caminho] = await bytesBlob(marcada ?? foto.blob);
   }
   return zipBlob(arquivos, "application/vnd.google-earth.kmz");
 }

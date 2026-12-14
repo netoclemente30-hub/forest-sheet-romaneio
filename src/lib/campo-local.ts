@@ -18,7 +18,8 @@ export type ColaboradorLocal = {
 };
 export type FotoGeorreferenciada = {
   id: string; empresaId: string; autex: string; rastroId: string;
-  blob: Blob; nome: string; mimeType: string; lat: number; lng: number;
+  blob: Blob; /** Cópia visual com coordenadas; blob permanece sempre o arquivo original. */
+  blobMarcado?: Blob; nome: string; mimeType: string; lat: number; lng: number;
   utmZona: number | null; utmHemisferio: "N" | "S" | null;
   utmLeste: number | null; utmNorte: number | null; precisao: number | null;
   capturadaEm: string; arvoreNumero: number | null; especie: string | null;

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 
 type PontoArvore = { arvore: Arvore; x: number; y: number };
 type PontoXY = { x: number; y: number };
+type PercursoMapa = { id: string; nome: string; pontos: string; inicio: PontoXY | null };
 type Ponteiro = PontoXY & { clientX: number; clientY: number };
 
 export function MapaGpsZoom({
@@ -16,7 +17,7 @@ export function MapaGpsZoom({
   autex: string;
   grupos?: ReadonlyMap<string, GrupoMapa>;
   arvores: PontoArvore[];
-  percursos: string[];
+  percursos: PercursoMapa[];
   atual: PontoXY | null;
   alvo?: string | null;
   alvoPosicao?: PontoXY | null;
@@ -139,9 +140,15 @@ export function MapaGpsZoom({
           <line key={x} x1={x} y1="0" x2={x} y2="420" stroke="var(--color-border)" strokeWidth="1" />)}
         {[70, 140, 210, 280, 350].map((y) =>
           <line key={y} x1="0" y1={y} x2="640" y2={y} stroke="var(--color-border)" strokeWidth="1" />)}
-        {percursos.map((pontos, i) =>
-          <polyline key={i} points={pontos} fill="none" stroke="var(--color-accent)" strokeWidth="5"
-            strokeLinecap="round" strokeLinejoin="round" />)}
+        {percursos.map((percurso) => <g key={percurso.id}>
+          <polyline points={percurso.pontos} fill="none" stroke="var(--color-accent)" strokeWidth="5"
+            strokeLinecap="round" strokeLinejoin="round" />
+          {percurso.inicio && <g pointerEvents="none">
+            <circle cx={percurso.inicio.x} cy={percurso.inicio.y} r={11 / zoom} fill="var(--color-card)" stroke="var(--color-accent)" strokeWidth={2 / zoom} />
+            <text x={percurso.inicio.x + 15 / zoom} y={percurso.inicio.y - 12 / zoom} fontSize={14 / zoom}
+              fontWeight="700" fill="var(--color-foreground)" stroke="var(--color-card)" strokeWidth={4 / zoom} paintOrder="stroke">{percurso.nome}</text>
+          </g>}
+        </g>)}
         {atual && pontoAlvo && <line x1={atual.x} y1={atual.y} x2={pontoAlvo.x} y2={pontoAlvo.y}
           stroke="var(--color-primary)" strokeWidth={3 / zoom} strokeDasharray={`${8 / zoom} ${6 / zoom}`} pointerEvents="none" />}
         {atual && pontoAlvo && !arvores.some((p) => p.arvore.id === alvo) && <circle cx={pontoAlvo.x} cy={pontoAlvo.y} r={8 / zoom} fill="var(--color-primary)" stroke="#ffffff" strokeWidth={2 / zoom} pointerEvents="none" />}

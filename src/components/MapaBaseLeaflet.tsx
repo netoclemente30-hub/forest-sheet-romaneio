@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Arvore } from "@/lib/data";
 import type { Coordenada, PontoRastro } from "@/lib/exploracao";
+import { rotularRastros } from "@/lib/rotulos-rastro";
 import { Button } from "@/components/ui/button";
 import { Crosshair, Download } from "lucide-react";
 import { toast } from "sonner";
@@ -71,9 +72,15 @@ export function MapaBaseLeaflet({ arvores, rastros, atual, alvo, empresa, autex,
       marker.on("click", () => onArvore(a));
       marker.addTo(g);
     }
-    const grupos = new Map<string, PontoRastro[]>();
-    for (const p of rastros) { const key = p.sessao_id ?? "antigo"; grupos.set(key, [...(grupos.get(key) ?? []), p]); }
-    for (const pontos of grupos.values()) if (pontos.length > 1) L.polyline(pontos.map((p) => [p.lat, p.lng] as [number, number]), { color: "#ea580c", weight: 3 }).addTo(g);
+    for (const rastro of rotularRastros(rastros)) {
+      if (rastro.pontos.length > 1) L.polyline(rastro.pontos.map((p) => [p.lat, p.lng] as [number, number]), { color: "#ea580c", weight: 3 }).addTo(g);
+      const inicio = rastro.pontos[0];
+      if (inicio) L.marker([inicio.lat, inicio.lng], { interactive: false, icon: L.divIcon({
+        className: "rastro-label-icon",
+        html: `<span style="display:block;padding:3px 7px;border:1px solid #c2410c;border-radius:6px;background:#fff;color:#7c2d12;font:700 12px system-ui;white-space:nowrap;box-shadow:0 1px 4px #0005">${rastro.nome}</span>`,
+        iconSize: [80, 24], iconAnchor: [0, 24],
+      }) }).addTo(g);
+    }
     if (atual) L.circleMarker([atual.lat, atual.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#7c3aed", fillOpacity: 1 }).bindTooltip(`GPS · precisão ${atual.precisao == null ? "—" : `${Math.round(atual.precisao)} m`}`).addTo(g);
     if (atual && alvo?.latitude != null && alvo.longitude != null) {
       L.polyline([[atual.lat, atual.lng], [Number(alvo.latitude), Number(alvo.longitude)]], { color: "#be123c", weight: 3, dashArray: "8 8" }).addTo(g);

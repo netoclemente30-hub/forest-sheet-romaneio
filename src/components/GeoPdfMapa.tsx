@@ -9,6 +9,7 @@ import { distanciaMetros, type Coordenada, type PontoRastro } from "@/lib/explor
 import { GRUPOS_MAPA, classificarArvoreMapa, type GrupoMapa } from "@/lib/mapa-campo";
 import { LegendaArvoresMapa } from "./FiltrosArvoresMapa";
 import type { Arvore } from "@/lib/data";
+import { rotularRastros } from "@/lib/rotulos-rastro";
 
 export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVincular = false, onArvore, telaCheia = false, grupos }: {
   autex: string; arvores: Arvore[]; atual: Coordenada | null; rastros: PontoRastro[]; encerrado: boolean; podeVincular?: boolean;
@@ -56,12 +57,10 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
   const noMapa = !!(posicao && mapa && posicao[0] >= 0 && posicao[1] >= 0 && posicao[0] <= mapa.largura && posicao[1] <= mapa.altura);
   const distanciaMedicao = converter && pontosMedicao.length === 2
     ? distanciaMetros(converter.gps(...pontosMedicao[0]!), converter.gps(...pontosMedicao[1]!)) : null;
-  const percursos = new Map<string, string[]>();
-  if (converter) for (const p of rastros) {
-    const grupo = p.sessao_id ?? "antigo";
-    const [x, y] = converter.tela(p);
-    percursos.set(grupo, [...(percursos.get(grupo) ?? []), `${x},${y}`]);
-  }
+  const percursos = converter ? rotularRastros(rastros).map((rastro) => {
+    const pontos = rastro.pontos.map((p) => converter.tela(p));
+    return { ...rastro, pontosSvg: pontos.map(([x, y]) => `${x},${y}`).join(" "), inicio: pontos[0] };
+  }) : [];
   // Ao usar dois dedos no GeoPDF, ampliamos a planta sem depender da internet.
   // Um dedo continua fazendo o deslocamento nativo do contêiner.
   function iniciarPinça(e: ReactTouchEvent<HTMLDivElement>) {
@@ -123,7 +122,13 @@ export function GeoPdfMapa({ autex, arvores, atual, rastros, encerrado, podeVinc
           <image href={mapa.imagem} width={mapa.largura} height={mapa.altura} opacity={opacidadeMapa / 100} />
           {pontosMedicao.length === 2 && <line x1={pontosMedicao[0]![0]} y1={pontosMedicao[0]![1]} x2={pontosMedicao[1]![0]} y2={pontosMedicao[1]![1]} stroke="var(--color-primary)" strokeWidth="3" strokeDasharray="8 6" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
           {pontosMedicao.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" fill="var(--color-primary)" stroke="white" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none" />)}
-          {[...percursos].map(([id, pontos]) => <polyline key={id} points={pontos.join(" ")} fill="none" stroke="var(--color-accent)" strokeWidth="3" vectorEffect="non-scaling-stroke" />)}
+          {percursos.map((rastro) => <g key={rastro.id}>
+            <polyline points={rastro.pontosSvg} fill="none" stroke="var(--color-accent)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+            {rastro.inicio && <g pointerEvents="none">
+              <circle cx={rastro.inicio[0]} cy={rastro.inicio[1]} r="8" fill="var(--color-card)" stroke="var(--color-accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+              <text x={rastro.inicio[0] + 11} y={rastro.inicio[1] - 10} fontSize={mapa.largura / 90} fontWeight="700" fill="var(--color-foreground)" stroke="var(--color-card)" strokeWidth="4" paintOrder="stroke" vectorEffect="non-scaling-stroke">{rastro.nome}</text>
+            </g>}
+          </g>)}
           {pontos.map(({ a, x, y }) => <g key={a.id} role="button" tabIndex={0} aria-label={`Árvore ${a.numero} no GeoPDF · ${GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].label}`} onClick={(e) => { e.stopPropagation(); onArvore(a); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onArvore(a); } }} className="cursor-pointer">
             <circle cx={x} cy={y} r={mapa.largura / 180 / zoom} fill={GRUPOS_MAPA[grupos?.get(a.id) ?? classificarArvoreMapa(a)].cor} stroke="#ffffff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             <text x={x + mapa.largura / 160 / zoom} y={y} fontSize={mapa.largura / 80 / zoom} fill="var(--color-foreground)" stroke="var(--color-card)" strokeWidth="2" paintOrder="stroke">{a.numero}</text>
