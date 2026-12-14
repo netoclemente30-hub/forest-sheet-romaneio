@@ -225,7 +225,7 @@ export function FinanceiroPagina() {
   }, [empresa]);
 
   function abrirNovo() {
-    if (somenteLeitura) { toast.error("Seu cargo pode apenas consultar o Financeiro."); return; }
+    if (somenteLeitura && subabaAtiva !== "despesas") { toast.error("Seu cargo pode lançar despesas e cadastrar colaboradores."); return; }
     setEditandoId(null);
     setModoCadastroColaborador(false);
     setTitulo(subabaAtiva === "funcionarios" ? "Colaborador / Salário" : "");
@@ -324,7 +324,7 @@ export function FinanceiroPagina() {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (somenteLeitura && !modoCadastroColaborador) { toast.error("Seu cargo pode apenas cadastrar colaboradores e consultar o Financeiro."); return; }
+    if (somenteLeitura && !modoCadastroColaborador && (subabaAtiva !== "despesas" || !!editandoId)) { toast.error("Seu cargo pode lançar despesas e cadastrar colaboradores."); return; }
     if (!empresa) {
       toast.error("Selecione uma empresa.");
       return;
@@ -512,7 +512,7 @@ export function FinanceiroPagina() {
             value={mesAno}
             onChange={(e) => setMesAno(e.target.value)}
           />
-          <Button onClick={abrirNovo} disabled={somenteLeitura} className="bg-green-600 hover:bg-green-700 text-white font-semibold">
+          <Button onClick={abrirNovo} disabled={somenteLeitura && subabaAtiva !== "despesas"} className="bg-green-600 hover:bg-green-700 text-white font-semibold">
             <Plus className="size-4 mr-1.5" /> {subabaAtiva === "funcionarios" ? "Novo lançamento de folha" : "Novo Lançamento"}
           </Button>
         </div>
@@ -827,7 +827,7 @@ export function FinanceiroPagina() {
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setModalAberto(false)}>Cancelar</Button>
-                <Button type="submit" disabled={busy || (somenteLeitura && !modoCadastroColaborador)}>{busy ? "Salvando…" : modoCadastroColaborador ? "Salvar colaborador" : "Salvar Lançamento"}</Button>
+                <Button type="submit" disabled={busy || (somenteLeitura && !modoCadastroColaborador && (subabaAtiva !== "despesas" || !!editandoId))}>{busy ? "Salvando…" : modoCadastroColaborador ? "Salvar colaborador" : "Salvar Lançamento"}</Button>
               </div>
             </form>
           </div>
