@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { pode } from "@/lib/funcoes";
+import { pode, rotaPermitida } from "@/lib/funcoes";
 import { capturarLog } from "@/lib/registro";
 import { useMemo, useState } from "react";
 import { RelatorioToras } from "@/components/RelatorioToras";
@@ -11,7 +11,7 @@ import { getEmpresaAtiva } from "@/lib/empresa";
 import { useFilaOffline } from "@/hooks/useFilaOffline";
 import { torasDeManejo, estoqueComFila } from "@/lib/tora-origem";
 import { ordenarToras, type Ordem } from "@/lib/relatorio";
-import { torasQuery, arvoresQuery, type Tora } from "@/lib/data";
+import { torasQuery, arvoresQuery, romaneiosQuery, type Tora } from "@/lib/data";
 import { fmtM3, fmtM3Sinal } from "@/lib/volume";
 import { SeletorMedida, TextoMedidaComercial, type ModoMedida } from "@/components/MedidaComercial";
 import { totaisComerciais, volumeComercial } from "@/lib/medida-comercial";
@@ -27,6 +27,8 @@ import { Plus, Trash2, QrCode, Printer, Pencil } from "lucide-react";
 import { ToraEditor, excluirTora } from "@/components/ToraEditor";
 import { toraLocalEditavel } from "@/lib/offline/editar-tora";
 import { registrarOperacao } from "@/lib/registro-operacao";
+import { projetarDados } from "@/lib/offline/projecao";
+import { consultarRomaneioDaTora } from "@/lib/consulta-romaneio-tora";
 
 export const Route = createFileRoute("/toras")({
   staticData: { sitemap: false },
@@ -54,6 +56,7 @@ function TorasPage() {
 export function TorasList({ nova }: { nova?: boolean }) {
   const toras = useQuery(torasQuery);
   const arvores = useQuery(arvoresQuery);
+  const romaneios = useQuery(romaneiosQuery);
   const [open, setOpen] = useState(!!nova);
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("patio");
@@ -71,6 +74,7 @@ export function TorasList({ nova }: { nova?: boolean }) {
   const pendentes = useFilaOffline();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const estoque = useMemo(() => estoqueComFila(toras.data ?? [], pendentes.itens, empresa), [toras.data, pendentes.itens, empresa]);
+  const cargas = useMemo(() => projetarDados("romaneios", romaneios.data ?? [], pendentes.itens, empresa), [romaneios.data, pendentes.itens, empresa]);
   const lista = useMemo(() => {
     const t = torasDeManejo(estoque).filter((x) => (filtro === "todas" ? true : filtro === "patio" ? !x.carregada : x.carregada) && (!dia || new Date(x.created_at).toLocaleDateString("en-CA") === dia) && (!autex || x.autex === autex) && (impressao === "todas" || (impressao === "impressas") === !!x.etiqueta_impressa_em));
     const s = q.trim().toLowerCase();
@@ -148,7 +152,12 @@ export function TorasList({ nova }: { nova?: boolean }) {
             <div className="min-w-0 flex-1">
               <div className="font-semibold leading-snug">{t.especie ?? "Sem espécie"}</div>
               <div className="text-xs text-muted-foreground">Plaqueta {t.plaqueta} · Árv. {t.arvore} · Sec. {t.secao ?? "–"} · {t.comprimento ?? "–"} m{t.etiqueta_impressa_em ? <span className="font-semibold text-primary"> · Etiqueta Impressa</span> : <span> · etiqueta não impressa</span>}</div>
-              <div className="text-xs text-muted-foreground">AUTEX {t.autex ?? "—"} · <span className="font-semibold text-foreground">{fmtM3(modo === "comercial" ? volumeComercial(t) : Number(t.volume))} m³</span>{modo === "comercial" && <span> · físico {fmtM3(Number(t.volume))} m³</span>}{t.carregada && <span className="font-semibold text-success"> · carregada</span>}</div>
+              <div className="text-xs text-muted-foreground">AUTEX {t.autex ?? "—"} · <span className="font-semibold text-foreground">{fmtM3(modo === "comercial" ? volumeComercial(t) : Number(t.volume))} m³</span>{modo === "comercial" && <span> · físico {fmtM3(Number(t.volume))} m³</span>}{t.carregada && (() => {
+                const vinculo = consultarRomaneioDaTora(t, cargas, empresa, rotaPermitida(papel, "/historico"), typeof navigator === "undefined" || navigator.onLine);
+                return "id" in vinculo
+                  ? <Link to="/historico/$id" params={{ id: vinculo.id }} search={{ consulta: true }} className="font-semibold text-success underline"> · carregada — ver romaneio</Link>
+                  : <button type="button" className="font-semibold text-success underline" onClick={() => toast.info(vinculo.erro)}> · carregada — ver romaneio</button>;
+              })()}</div>
               {modo === "comercial" && <TextoMedidaComercial tora={t} classe="text-xs text-muted-foreground" />}
             </div>
             <div className="flex shrink-0 items-center gap-1">

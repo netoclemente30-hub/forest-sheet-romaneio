@@ -42,6 +42,7 @@ export function medidasFisicasRomaneio(t: Tora): (string | number)[] {
 
 export const Route = createFileRoute("/historico/$id")({
   staticData: { sitemap: false },
+  validateSearch: (s: { consulta?: boolean }): { consulta?: boolean } => s.consulta ? { consulta: true } : {},
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -145,6 +146,7 @@ function Detalhe() {
   const podeExcluir = pode(papel, "manejo_administrar");
   const podeEditar = pode(papel, "carga_criar");
   const { id } = Route.useParams();
+  const { consulta } = Route.useSearch();
   const qc = useQueryClient();
   const nav = useNavigate();
   const empresa = getEmpresaAtiva() ?? empresaId;
@@ -152,8 +154,8 @@ function Detalhe() {
   const toras = useQuery(torasQuery);
   const pendentes = useFilaOffline();
   const registros = projetarDados('romaneios', roms.data ?? [], pendentes.itens, empresa);
-  const registro = registros.find(r => r.id === id);
-  const q = { isLoading: roms.isLoading || toras.isLoading || pendentes.carregando, data: registro ? {r:registro, itens:estoqueComFila(toras.data ?? [], pendentes.itens, empresa).filter(t => t.romaneio_id === id)} : null };
+  const registro = empresa ? registros.find(r => r.id === id && r.empresa_id === empresa) : undefined;
+  const q = { isLoading: roms.isLoading || toras.isLoading || pendentes.carregando, data: registro ? {r:registro, itens:estoqueComFila(toras.data ?? [], pendentes.itens, empresa).filter(t => t.romaneio_id === id && t.empresa_id === empresa)} : null };
 
   async function excluir() {
     if (!podeExcluir) return;
@@ -183,18 +185,20 @@ function Detalhe() {
         <div className="text-sm opacity-80">{r.qtd_toras} toras · volume físico</div>
         <div className="mt-3 text-sm"><b>Descrição da Rota</b><p className="whitespace-pre-wrap break-words">{r.descricao_rota || 'Não informada'}</p></div>
       </div>
-      <CopiarDof cab={r} itens={itens} /><div className="flex flex-wrap gap-2">
+      {consulta && <p className="text-sm text-muted-foreground">Consulta do romaneio da tora · somente leitura</p>}
+      {!consulta && <><CopiarDof cab={r} itens={itens} /><div className="flex flex-wrap gap-2">
         <Button className="flex-1 h-12" onClick={() => void gerarPdf(r, itens).catch(e => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><FileDown /> Baixar PDF</Button>
         <Button variant="secondary" className="flex-1 h-12" onClick={() => void compartilharPdf(r, itens).catch((e) => toast.error(e instanceof Error ? e.message : "Erro ao gerar PDF"))}><Share2 /> Enviar PDF</Button>
         {podeEditar && !r.recebido_em && <Button asChild variant="outline" className="h-12"><Link to="/romaneio" search={{ editar: r.id }}><Pencil /> Editar</Link></Button>}
         {podeExcluir && <Button variant="outline" className="h-12" onClick={excluir} aria-label="Excluir"><Trash2 /></Button>}
       </div>
+      </>}
       <div className="rounded-xl border bg-card p-3">
         <h2 className="font-semibold">Cliente / fornecedor do manejo</h2>
         <p>{cliente?.nome || "Cliente não informado neste romaneio"}</p>
         {cliente && <p className="text-sm">{cliente.documento} · {Object.values(cliente.endereco??{}).filter(Boolean).join(", ")}</p>}
       </div>
-      {erroCubagem(itens) ? <p role="alert" className="text-destructive">{erroCubagem(itens)}</p> : (<NfeWhatsapp acaoFiscal={rotaPermitida(papel,"/fiscal") && r.empresa_id ? <Button asChild className="h-11" size="sm"><Link to="/fiscal" search={{romaneio:"toras/"+r.id,empresa:r.empresa_id}}>Gerar NF-e</Link></Button> : undefined} titulo="ROMANEIO DE TORAS" nomeArquivo={`nfe-romaneio-${(r.placa || "sem-placa").replace(/\W/g, "")}-${r.data}`} dados={{ numero: `${r.placa || "SEM-PLACA"}-${r.data.replace(/-/g, "")}`, data: r.data, natureza: "REMESSA DE MADEIRA EM TORA", cliente:clienteDoRomaneio(r.cliente), motorista: r.motorista ? { nome: r.motorista, cpf: r.cpf ?? "" } : null, placa: r.placa, reboque: r.julieta, itens: itensDeToras(itens) }} />)}
+      {!consulta && (erroCubagem(itens) ? <p role="alert" className="text-destructive">{erroCubagem(itens)}</p> : (<NfeWhatsapp acaoFiscal={rotaPermitida(papel,"/fiscal") && r.empresa_id ? <Button asChild className="h-11" size="sm"><Link to="/fiscal" search={{romaneio:"toras/"+r.id,empresa:r.empresa_id}}>Gerar NF-e</Link></Button> : undefined} titulo="ROMANEIO DE TORAS" nomeArquivo={`nfe-romaneio-${(r.placa || "sem-placa").replace(/\W/g, "")}-${r.data}`} dados={{ numero: `${r.placa || "SEM-PLACA"}-${r.data.replace(/-/g, "")}`, data: r.data, natureza: "REMESSA DE MADEIRA EM TORA", cliente:clienteDoRomaneio(r.cliente), motorista: r.motorista ? { nome: r.motorista, cpf: r.cpf ?? "" } : null, placa: r.placa, reboque: r.julieta, itens: itensDeToras(itens) }} />))}
       <div className="bg-card border rounded-xl p-3 flex items-center gap-4">
         <QrImage value={qrRomaneio(r, itens.map((t) => t.plaqueta))} size={140} />
         <div className="text-sm">
