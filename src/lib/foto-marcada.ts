@@ -28,15 +28,12 @@ export async function criarFotoMarcada(foto: FotoGeorreferenciada, nomeRastro: s
     ctx.fillRect(0, topo, imagem.width, altura);
 
     const caixaLogo = Math.min(altura - margem * 2, 70 * escala);
-    try {
-      // URL data: incorporada no bundle; não depende de rede ou cache remoto.
-      const resposta = await fetch(logoFotoOffline);
-      if (resposta.ok) {
-        const logo = await carregarImagem(await resposta.blob());
-        try { desenharImagem(ctx, logo, margem, topo + (altura - caixaLogo) / 2, caixaLogo, caixaLogo); }
-        finally { logo.close(); }
-      }
-    } catch { /* Marca textual e coordenadas continuam disponíveis offline. */ }
+    // URL data: incorporada no bundle; não depende de rede ou cache remoto.
+    const resposta = await fetch(logoFotoOffline);
+    if (!resposta.ok) throw new Error("Não foi possível carregar o logo offline da foto.");
+    const logo = await carregarImagem(await resposta.blob());
+    try { desenharImagem(ctx, logo, margem, topo + (altura - caixaLogo) / 2, caixaLogo, caixaLogo); }
+    finally { logo.close(); }
 
     const x = margem + caixaLogo + margem;
     const fonte = Math.max(12, Math.round(16 * escala));
@@ -45,7 +42,7 @@ export async function criarFotoMarcada(foto: FotoGeorreferenciada, nomeRastro: s
     ctx.font = `700 ${fonte}px system-ui, sans-serif`;
     ctx.fillText("GESTOR FLORESTAL", x, topo + margem);
     ctx.font = `${Math.max(11, Math.round(13 * escala))}px system-ui, sans-serif`;
-    const coordenadas = `GPS ${foto.lat.toFixed(6)}, ${foto.lng.toFixed(6)}${foto.precisao == null ? "" : ` · ±${Math.round(foto.precisao)} m`}`;
+    const coordenadas = `GPS ${foto.lat.toFixed(6)}, ${foto.lng.toFixed(6)}${foto.precisao == null ? " · Precisão não informada" : ` · ±${Math.round(foto.precisao)} m`}`;
     ctx.fillText(coordenadas, x, topo + margem + fonte + Math.round(4 * escala), Math.max(20, imagem.width - x - margem));
     const data = new Date(foto.capturadaEm);
     const horario = Number.isNaN(data.getTime()) ? foto.capturadaEm : data.toLocaleString("pt-BR");
