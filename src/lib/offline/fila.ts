@@ -11,6 +11,7 @@ import type { PontoRastro } from '@/lib/exploracao';
 import type { DadosArvoreGPS } from '@/lib/exploracao-salvar';
 
 export type Op =
+  | { tipo: "dof_romaneio"; empresa_id: string; romaneio_id: string; numero: string; anterior: string | null; operacao: string; log: LogCapturado }
   | { tipo: 'toras_virtuais'; empresa_id: string; toras: import('@/lib/toras-virtuais').ToraVirtual[]; remover: import('@/lib/toras-virtuais').ToraVirtual[]; lancamento?: { em: string; por: string; reverter: boolean }; conclusao?: { em: string; por: string }; log: LogCapturado }
   | { tipo: 'estoque_operacao'; empresa_id: string; operacao: string; tipo_operacao: string; dados: Record<string, unknown>; alvos: (number | string)[]; log: LogCapturado }
   | { tipo: 'aguardando_delete'; id: string; empresa_id: string; log: LogCapturado }

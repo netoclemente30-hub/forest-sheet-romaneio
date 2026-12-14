@@ -1,9 +1,10 @@
+import { DofRomaneio } from "@/components/DofRomaneio";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { comCache } from "@/lib/offline/cache";
 import { autorizacaoConfirmada, notasDoRomaneio, type NotaVinculada } from "@/lib/nfe-romaneio";
 
-export function NotaFiscalRomaneio({ empresa, id }: { empresa: string; id: string }) {
+export function NotaFiscalRomaneio({ empresa, id, podeEditarDof }: { empresa: string; id: string; podeEditarDof: boolean }) {
   const consulta = useQuery({
     queryKey: ["nfe-romaneio", empresa, id], networkMode: "always",
     queryFn: () => comCache<NotaVinculada>(`nfe-romaneio:${id}`, async () => {
@@ -27,5 +28,6 @@ export function NotaFiscalRomaneio({ empresa, id }: { empresa: string; id: strin
         {n.ambiente === "homologacao" || n.ambiente === "development" || n.ambiente === "sandbox" ? " · Homologação (sem valor fiscal)" : ` · Ambiente: ${n.ambiente}`}
       </li>)}</ul>}
     <p className="mt-1 text-xs text-muted-foreground">Dados da última consulta; a situação pode mudar. Atualize com internet para conferir.</p>
+    <DofRomaneio empresa={empresa} id={id} podeEditar={podeEditarDof} autorizada={(consulta.data ?? []).some(n => n.status === "authorized" && !n.mensagem?.startsWith("ALERTA:"))} />
   </section>;
 }

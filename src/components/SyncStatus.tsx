@@ -15,6 +15,7 @@ import { sessaoDoAparelho } from '@/lib/offline/sessao';
 function descrever(op: Op): string {
   if (op.log?.detalhe) return `${op.log.acao} · ${op.log.detalhe}`;
   switch (op.tipo) {
+    case 'dof_romaneio': return 'DOF do romaneio';
     case 'toras_virtuais': return `Simulações virtuais · ${op.toras.length} inclusões · ${op.remover.length} exclusões`;
     case 'estoque_operacao': return op.log.detalhe;
     case 'aguardando_delete': return 'Exclusão de tora não identificada';
