@@ -68,7 +68,7 @@ function PresencaPage() {
     }
     try {
       // Somente os campos de identificação chegam à tela de presença; detalhes com CPF, PIX e salário não são selecionados.
-      const { data: dados, error } = await supabase.from("financeiro_lancamentos" as any)
+      const { data: dados, error } = await supabase.from("financeiro_lancamentos")
         .select("id,titulo,criado_em,cargo:detalhes->>cargo,status_colaborador:detalhes->>status,tipo_registro:detalhes->>tipo_registro,colaborador_id:detalhes->>colaborador_id")
         .eq("empresa_id", empresa)
         .eq("subaba", "funcionarios")

@@ -29,7 +29,7 @@ describe("persistência local de campo", () => {
     await confirmarPresencaEnviada(original);
     expect(await listarPresencasLocais("empresa-a", "usuario-a")).toEqual([editada]);
     await confirmarPresencaEnviada(editada);
-    expect((await listarPresencasLocais("empresa-a", "usuario-a"))[0].sincronizadaEm).toBeTruthy();
+    expect((await listarPresencasLocais("empresa-a", "usuario-a"))[0]?.sincronizadaEm).toBeTruthy();
   });
   it("persiste fotografias originais isoladas por empresa, AUTEX e rastro", async () => {
     await guardarFotoLocal({ id: "1", empresaId: "e1", autex: "A", rastroId: "r1", blob: new Blob(["foto"]), nome: "campo.jpg", mimeType: "image/jpeg", lat: -8, lng: -63, utmZona: 20, utmHemisferio: "S", utmLeste: 320000, utmNorte: 9000000, precisao: 5, capturadaEm: "2026-12-12T15:00:00Z", arvoreNumero: 44, especie: "Cedro", explanadaNome: null });
