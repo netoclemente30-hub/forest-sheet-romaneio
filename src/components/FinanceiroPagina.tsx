@@ -591,6 +591,7 @@ export function FinanceiroPagina() {
       {/* Relatório Mensal View */}
       {subabaAtiva === "relatorio_mensal" && empresa && (
         <div className="space-y-6">
+          <p className="text-sm font-semibold">Competência selecionada: {mesAno ? `${mesAno.slice(5, 7)}/${mesAno.slice(0, 4)}` : "todos os meses"} · altere no campo Mês do relatório financeiro acima.</p>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Folha & Salários Ativos</CardTitle></CardHeader>
