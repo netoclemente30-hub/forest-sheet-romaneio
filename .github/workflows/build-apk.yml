@@ -85,8 +85,67 @@ jobs:
         with:
           tag_name: ota-${{ github.run_number }}.${{ github.run_attempt }}.0
           name: Gestor Florestal OTA ${{ github.run_number }}.${{ github.run_attempt }}.0
-          make_latest: true
+          make_latest: false
           fail_on_unmatched_files: true
           files: |
             web-bundle.zip
             version.json
+
+  publicar-apk:
+    if: always() && github.ref == 'refs/heads/main' && needs.apk.result == 'success'
+    needs: [apk, publicar-ota]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GestorFlorestal-APK
+      - name: Preparar APK para download
+        run: cp app-debug.apk gestor-florestal.apk
+      - uses: actions/download-artifact@v4
+        if: needs.publicar-ota.result == 'success'
+        with:
+          name: GestorFlorestal-OTA
+          path: ota
+      - name: Preservar manifesto OTA anterior
+        if: needs.publicar-ota.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ota
+          TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern version.json --dir ota || true
+          fi
+      - name: Publicar APK e manter manifesto OTA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Gestor Florestal para Android
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            gestor-florestal.apk
+            ota/version.json
+        if: needs.publicar-ota.result == 'success'
+      - name: Publicar APK com manifesto anterior
+        uses: softprops/action-gh-release@v2
+        if: needs.publicar-ota.result != 'success' && hashFiles('ota/version.json') != ''
+        with:
+          tag_name: latest
+          name: Gestor Florestal para Android
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            gestor-florestal.apk
+            ota/version.json
+      - name: Publicar APK quando não houver manifesto anterior
+        uses: softprops/action-gh-release@v2
+        if: needs.publicar-ota.result != 'success' && hashFiles('ota/version.json') == ''
+        with:
+          tag_name: latest
+          name: Gestor Florestal para Android
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: gestor-florestal.apk
