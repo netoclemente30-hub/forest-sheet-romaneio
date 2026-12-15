@@ -414,6 +414,13 @@
       "when": 1797321182467,
       "tag": "0058_recarregar_schema_presencas_folha",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797340313948,
+      "tag": "0059_provisoes_pagamentos",
+      "breakpoints": true
     }
   ]
 }

@@ -999,6 +999,75 @@ export type Database = {
         }
         Relationships: []
       }
+      provisoes_pagamentos: {
+        Row: {
+          abono_pecuniario: boolean
+          chave_idempotencia: string
+          colaborador_id: string
+          criado_em: string
+          desconto_inss: number
+          dias_ferias: number
+          eh_historico: boolean
+          empresa_id: string
+          id: string
+          motivo_desligamento: string | null
+          observacoes: string
+          pago_em: string
+          referencia_ano_ou_periodo: string
+          registrado_por: string
+          tipo: string
+          valor_bruto: number
+          valor_liquido: number
+        }
+        ComputedFields: never
+        Insert: {
+          abono_pecuniario?: boolean
+          chave_idempotencia: string
+          colaborador_id: string
+          criado_em?: string
+          desconto_inss?: number
+          dias_ferias?: number
+          eh_historico?: boolean
+          empresa_id?: string
+          id?: string
+          motivo_desligamento?: string | null
+          observacoes?: string
+          pago_em: string
+          referencia_ano_ou_periodo: string
+          registrado_por?: string
+          tipo: string
+          valor_bruto: number
+          valor_liquido: number
+        }
+        Update: {
+          abono_pecuniario?: boolean
+          chave_idempotencia?: string
+          colaborador_id?: string
+          criado_em?: string
+          desconto_inss?: number
+          dias_ferias?: number
+          eh_historico?: boolean
+          empresa_id?: string
+          id?: string
+          motivo_desligamento?: string | null
+          observacoes?: string
+          pago_em?: string
+          referencia_ano_ou_periodo?: string
+          registrado_por?: string
+          tipo?: string
+          valor_bruto?: number
+          valor_liquido?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provisoes_pagamentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rastros_gps: {
         Row: {
           autex: string
@@ -1794,6 +1863,34 @@ export type Database = {
           _valor: number
         }
         Returns: string
+      }
+      registrar_provisao_pagamento: {
+        Args: { _dados: Json; _log: Json }
+        Returns: {
+          abono_pecuniario: boolean
+          chave_idempotencia: string
+          colaborador_id: string
+          criado_em: string
+          desconto_inss: number
+          dias_ferias: number
+          eh_historico: boolean
+          empresa_id: string
+          id: string
+          motivo_desligamento: string | null
+          observacoes: string
+          pago_em: string
+          referencia_ano_ou_periodo: string
+          registrado_por: string
+          tipo: string
+          valor_bruto: number
+          valor_liquido: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "provisoes_pagamentos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       reverter_registro: {
         Args: { _log: Json; _registro: string }
