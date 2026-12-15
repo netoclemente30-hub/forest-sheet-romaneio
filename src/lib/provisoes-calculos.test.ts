@@ -47,3 +47,102 @@ describe("provisões: base de cálculos gerenciais", () => {
     expect(estimarDecimoTerceiro(300000, 12, 0, "2027-12").saldoCentavos).toBeNull();
   });
 });
+
+describe("períodos aquisitivos gerenciais", () => {
+  it("separa períodos completos, quitados e em aquisição com faltas isoladas", async () => {
+    const { periodosAquisitivos } = await import("./provisoes-calculos");
+    const presencas = Array.from({ length: 6 }, (_, i) => ({
+      empresaId: "a",
+      colaboradorId: "x",
+      data: `2025-03-0${i + 1}`,
+      status: "falta_dia_todo" as const,
+    }));
+    const periodos = periodosAquisitivos({
+      empresaId: "a",
+      colaboradorId: "x",
+      admissao: "2024-03-15",
+      referencia: "2026-03-01",
+      periodosQuitados: ["2024-03-15"],
+      presencas: [
+        ...presencas,
+        { empresaId: "b", colaboradorId: "x", data: "2025-03-08", status: "falta_dia_todo" },
+      ],
+    });
+    expect(periodos).toHaveLength(2);
+    expect(periodos[0]).toMatchObject({
+      completo: true,
+      quitado: true,
+      faltas: 6,
+      diasDireito: 24,
+    });
+    expect(periodos[1]).toMatchObject({ completo: false, quitado: false, alertaAquisicao: true });
+  });
+  it("trata admissão no dia 29 de fevereiro e rejeita baixas duplicadas", async () => {
+    const { periodosAquisitivos } = await import("./provisoes-calculos");
+    const entrada = {
+      empresaId: "a",
+      colaboradorId: "x",
+      admissao: "2024-02-29",
+      referencia: "2025-02-27",
+      presencas: [],
+      periodosQuitados: [],
+    };
+    expect(periodosAquisitivos(entrada)[0]).toMatchObject({
+      fim: "2025-02-27",
+      completo: true,
+      avos: 12,
+    });
+    expect(() =>
+      periodosAquisitivos({ ...entrada, periodosQuitados: ["2024-02-29", "2024-02-29"] }),
+    ).toThrow(/duplicado/);
+  });
+});
+
+describe("estimativas de férias e acerto", () => {
+  it("separa abono do gozo e não estima INSS sem tabela", async () => {
+    const { estimarFerias } = await import("./provisoes-calculos");
+    const r = estimarFerias({
+      salarioCentavos: 300000,
+      diasDireito: 30,
+      abono: true,
+      competencia: "2026-12",
+    });
+    expect(r).toMatchObject({
+      diasGozo: 20,
+      diasAbono: 10,
+      gozo: 200000,
+      abono: 100000,
+      tercoGozo: 66667,
+      tercoAbono: 33333,
+    });
+    expect(
+      estimarFerias({
+        salarioCentavos: 300000,
+        diasDireito: 30,
+        abono: false,
+        competencia: "2027-01",
+      }).liquido,
+    ).toBeNull();
+  });
+  it("separa multa FGTS e retira proporcionais na justa causa", async () => {
+    const { estimarAcerto } = await import("./provisoes-calculos");
+    const entrada = {
+      saldoSalario: 10000,
+      decimoProporcional: 20000,
+      feriasCompletas: 30000,
+      feriasProporcionais: 6000,
+      fgtsEstimado: 50000,
+    };
+    expect(estimarAcerto({ ...entrada, motivo: "sem_justa_causa" })).toMatchObject({
+      bruto: 78000,
+      multa: 20000,
+    });
+    expect(estimarAcerto({ ...entrada, motivo: "acordo" }).multa).toBe(10000);
+    expect(estimarAcerto({ ...entrada, motivo: "justa_causa" })).toMatchObject({
+      decimo: 0,
+      feriasProporcionais: 0,
+      multa: 0,
+      bruto: 50000,
+    });
+  });
+});
