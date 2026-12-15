@@ -2,7 +2,7 @@ import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/r
 
 import { renderErrorPage } from "./lib/error-page";
 import { Capacitor } from "@capacitor/core";
-import { origemAndroidAutenticada, urlServidorAndroid } from "@/lib/android-servidor";
+import { origemAndroidAutenticada, fetchServidorAndroid } from "@/lib/android-servidor";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 
 const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
@@ -39,8 +39,7 @@ export const startInstance = createStart(() => ({
   serverFns: {
     fetch: (input, init) => {
       if (!Capacitor.isNativePlatform()) return fetch(input, init);
-      if (!navigator.onLine) return Promise.reject(new Error("Sem conexão com o servidor."));
-      return fetch(urlServidorAndroid(String(input)), init);
+      return fetchServidorAndroid(String(input), init);
     },
   },
   requestMiddleware: [errorMiddleware, csrfMiddleware],
