@@ -146,3 +146,37 @@ describe("estimativas de férias e acerto", () => {
     });
   });
 });
+
+describe("proteções de dados para férias", () => {
+  it("rejeita falta integral e justificada no mesmo dia em vez de baixar sem conferência", () => {
+    expect(() =>
+      contarFaltasIntegrais(
+        [
+          { data: "2026-02-01", status: "falta_dia_todo" },
+          { data: "2026-02-01", status: "falta_justificada" },
+        ],
+        "2026-01-01",
+        "2026-12-31",
+      ),
+    ).toThrow(/contraditórias/);
+  });
+  it("não conta presenças de outro colaborador da mesma empresa", async () => {
+    const { periodosAquisitivos } = await import("./provisoes-calculos");
+    const periodos = periodosAquisitivos({
+      empresaId: "empresa-a",
+      colaboradorId: "pessoa-a",
+      admissao: "2026-01-01",
+      referencia: "2026-02-28",
+      periodosQuitados: [],
+      presencas: [
+        {
+          empresaId: "empresa-a",
+          colaboradorId: "pessoa-b",
+          data: "2026-01-15",
+          status: "falta_dia_todo",
+        },
+      ],
+    });
+    expect(periodos[0]?.faltas).toBe(0);
+  });
+});
