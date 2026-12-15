@@ -428,6 +428,20 @@
       "when": 1797344441103,
       "tag": "0060_restringir_leitura_provisoes",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797369159380,
+      "tag": "0061_receitas_encargos_financeiros",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797369179880,
+      "tag": "0062_indice_recebimentos_empresa_receita",
+      "breakpoints": true
     }
   ]
 }

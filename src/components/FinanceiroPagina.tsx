@@ -1,6 +1,7 @@
 import { comCache } from "@/lib/offline/cache";
 import { redeDisponivel } from "@/lib/offline/conexao";
 import { PagamentosFolha } from "@/components/PagamentosFolha";
+import { ReceitasEncargosFinanceiros } from "@/components/ReceitasEncargosFinanceiros";
 import { ProvisoesFinanceiras } from "@/components/ProvisoesFinanceiras";
 import { colaboradoresProvisao } from "@/lib/provisoes-dados";
 import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
@@ -101,7 +102,7 @@ export function FinanceiroPagina() {
   const [avisoFinanceiro, setAvisoFinanceiro] = useState("");
 
   const [subabaAtiva, setSubabaAtiva] = useState<
-    "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal" | "provisoes"
+    "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal" | "provisoes" | "receitas" | "encargos"
   >("funcionarios");
 
   // Filtros
@@ -858,7 +859,7 @@ export function FinanceiroPagina() {
           />
           <Button
             onClick={abrirNovo}
-            disabled={subabaAtiva === "provisoes" || (somenteLeitura && subabaAtiva !== "despesas")}
+            disabled={subabaAtiva === "provisoes" || subabaAtiva === "receitas" || subabaAtiva === "encargos" || (somenteLeitura && subabaAtiva !== "despesas")}
             className="bg-green-600 hover:bg-green-700 text-white font-semibold"
           >
             <Plus className="size-4 mr-1.5" />{" "}
@@ -876,6 +877,8 @@ export function FinanceiroPagina() {
           { key: "despesas", label: "Despesas", icon: Receipt },
           { key: "exploracao", label: "Exploração", icon: Truck },
           { key: "relatorio_mensal", label: "Relatório Mensal", icon: FileText },
+          { key: "receitas", label: "Receitas", icon: TrendingUp },
+          { key: "encargos", label: "Impostos e encargos trabalhistas", icon: Receipt },
           { key: "provisoes", label: "13º, Férias e Acerto", icon: CalendarCheck },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -897,7 +900,9 @@ export function FinanceiroPagina() {
         })}
       </div>
 
-      {subabaAtiva === "provisoes" ? (
+      {subabaAtiva === "receitas" || subabaAtiva === "encargos" ? (
+        <ReceitasEncargosFinanceiros key={`${empresa}:${session?.user.id}:${subabaAtiva}:${mesAno}`} empresa={empresa ?? ""} usuario={session?.user.id ?? ""} mes={mesAno} modo={subabaAtiva} somenteConsulta={somenteLeitura} />
+      ) : subabaAtiva === "provisoes" ? (
         <ProvisoesFinanceiras
           key={`${empresa}:${session?.user.id}`}
           empresa={empresa ?? ""}
@@ -967,6 +972,7 @@ export function FinanceiroPagina() {
       {/* Relatório Mensal View */}
       {subabaAtiva === "relatorio_mensal" && empresa && (
         <div className="space-y-6">
+          <ReceitasEncargosFinanceiros key={`${empresa}:${session?.user.id}:${mesAno}`} empresa={empresa} usuario={session?.user.id ?? ""} mes={mesAno} modo="relatorio" somenteConsulta={somenteLeitura} />
           <p className="text-sm font-semibold">
             Competência selecionada:{" "}
             {mesAno ? `${mesAno.slice(5, 7)}/${mesAno.slice(0, 4)}` : "todos os meses"} · altere no
