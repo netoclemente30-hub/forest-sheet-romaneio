@@ -1,3 +1,4 @@
+import { PagamentosFolha } from "@/components/PagamentosFolha";
 import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
 import { estimarEncargosFolha, type VinculoFolha } from "@/lib/estimativa-folha";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -75,6 +76,8 @@ interface LancamentoFinanceiro {
     motivo_demissao?: string;
     faltas_injustificadas?: number;
     desconto_faltas_dsr?: number;
+    desconto_faltas?: number;
+    desconto_dsr?: number;
     presenca_diaria?: Record<string, "presente" | "meio_dia" | "falta" | "falta_justificada">;
     quantidade?: number;
     valor_unitario?: number;
@@ -109,7 +112,9 @@ export function FinanceiroPagina() {
   const [modoCadastroColaborador, setModoCadastroColaborador] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const [pagamentosItem, setPagamentosItem] = useState<LancamentoFinanceiro | null>(null);
   const [reciboAberto, setReciboAberto] = useState(false);
+  const [reciboHistoricoPronto, setReciboHistoricoPronto] = useState(false);
   const [funcionarioRecibo, setFuncionarioRecibo] = useState<LancamentoFinanceiro | null>(null);
 
   const [demissaoAberto, setDemissaoAberto] = useState(false);
@@ -661,6 +666,12 @@ export function FinanceiroPagina() {
                   : colaboradorFolha,
                 faltas_injustificadas: faltas,
                 desconto_faltas_dsr: descontoFaltasDsr,
+                desconto_faltas: resumoPresenca
+                  ? resumoPresenca.descontoFaltasCentavos / 100
+                  : undefined,
+                desconto_dsr: resumoPresenca
+                  ? (resumoPresenca.descontoDsrCentavos ?? 0) / 100
+                  : undefined,
               }
             : {
                 quantidade: parseFloat(quantidade) || 1,
@@ -1024,7 +1035,11 @@ export function FinanceiroPagina() {
                     <span
                       className={`text-xs px-2 py-0.5 rounded uppercase font-semibold ${isCadastro ? "bg-blue-100 text-blue-800" : item.status === "pago" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}
                     >
-                      {isCadastro ? "Cadastro" : item.status}
+                      {isCadastro
+                        ? "Cadastro"
+                        : det.tipo_registro === "folha" && item.status !== "pago"
+                          ? "Ver situação"
+                          : item.status}
                     </span>
                     {isDemitido && (
                       <span className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive font-semibold">
@@ -1078,11 +1093,21 @@ export function FinanceiroPagina() {
                   <div className="flex items-center gap-1">
                     {isColab && !isDemitido && (
                       <>
+                        {!isCadastro && det.tipo_registro === "folha" && det.colaborador_id && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPagamentosItem(item)}
+                          >
+                            Pagamentos
+                          </Button>
+                        )}
                         {!isCadastro && (
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => {
+                              setReciboHistoricoPronto(false);
                               setFuncionarioRecibo(item);
                               setReciboAberto(true);
                             }}
@@ -1459,7 +1484,7 @@ export function FinanceiroPagina() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label>Outros Descontos</Label>
+                      <Label>Outros descontos (não incluir pagamentos registrados)</Label>
                       <Input
                         aria-label="Outros descontos"
                         type="number"
@@ -1643,12 +1668,61 @@ export function FinanceiroPagina() {
         </div>
       )}
 
+      {pagamentosItem && pagamentosItem.detalhes.colaborador_id && session?.user.id && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pagamentos da folha"
+          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/50 p-4"
+        >
+          <div className="my-8 w-full max-w-xl space-y-3 rounded-xl bg-background p-5">
+            <h2 className="font-bold">
+              {pagamentosItem.titulo} · {pagamentosItem.data.slice(0, 7)}
+            </h2>
+            <div className="space-y-1 rounded border p-3 text-sm">
+              <p>
+                Salário-base: R$ {Number(pagamentosItem.detalhes.salario_base ?? 0).toFixed(2)} ·
+                INSS: R$ {Number(pagamentosItem.detalhes.inss ?? 0).toFixed(2)}
+              </p>
+              {pagamentosItem.detalhes.desconto_faltas !== undefined ? (
+                <p>
+                  Faltas: R$ {Number(pagamentosItem.detalhes.desconto_faltas).toFixed(2)} · DSR: R${" "}
+                  {Number(pagamentosItem.detalhes.desconto_dsr ?? 0).toFixed(2)}
+                </p>
+              ) : (
+                <p>
+                  Faltas e DSR (histórico): R${" "}
+                  {Number(pagamentosItem.detalhes.desconto_faltas_dsr ?? 0).toFixed(2)}
+                </p>
+              )}
+              <p>Líquido antes dos pagamentos: R$ {Number(pagamentosItem.valor).toFixed(2)}</p>
+            </div>
+            <PagamentosFolha
+              empresa={pagamentosItem.empresa_id}
+              usuario={session.user.id}
+              fechamento={pagamentosItem.id}
+              colaborador={pagamentosItem.detalhes.colaborador_id}
+              competencia={pagamentosItem.data.slice(0, 7)}
+              liquido={Number(pagamentosItem.valor)}
+              bloqueado={pagamentosItem.status === "pago"}
+              podeRegistrar={
+                papel === "superadmin" ||
+                papel === "admin_empresa" ||
+                papel === "gerente_escritorio"
+              }
+            />
+            <Button type="button" variant="outline" onClick={() => setPagamentosItem(null)}>
+              Fechar
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Modal Recibo de Pagamento */}
       {reciboAberto && funcionarioRecibo && (
-        <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4 overflow-y-auto">
-          <div className="bg-white text-black rounded-xl p-8 max-w-xl w-full space-y-6 shadow-2xl my-8">
+        <div className="recibo-folha-overlay fixed inset-0 z-50 bg-black/50 grid place-items-center p-4 overflow-y-auto">
+          <div className="recibo-folha-impressao bg-white text-black rounded-xl p-8 max-w-xl w-full space-y-6 shadow-2xl my-8">
             <div className="text-center border-b pb-4">
-              <h2 className="text-xl font-bold uppercase">Recibo de Pagamento / contracheque</h2>
+              <h2 className="text-xl font-bold uppercase">Demonstrativo gerencial da folha</h2>
               <p className="text-sm font-semibold border p-3">
                 Os valores apresentados são estimativas gerenciais. Como envolvem valores
                 trabalhistas, os cálculos e o recibo devem ser conferidos e validados pelo contador
@@ -1674,7 +1748,7 @@ export function FinanceiroPagina() {
                 <strong>{funcionarioRecibo.detalhes?.pix || "Não informada"}</strong>
               </div>
               <div className="flex justify-between">
-                <span>Data Pagamento:</span>
+                <span>Data do lançamento:</span>
                 <strong>{funcionarioRecibo.data}</strong>
               </div>
             </div>
@@ -1706,18 +1780,42 @@ export function FinanceiroPagina() {
                   })}
                 </span>
               </div>
+              {funcionarioRecibo.detalhes?.desconto_faltas !== undefined ? (
+                <>
+                  <div className="flex justify-between text-red-600">
+                    <span>Desconto de faltas:</span>
+                    <span>
+                      - R${" "}
+                      {Number(funcionarioRecibo.detalhes.desconto_faltas).toLocaleString("pt-BR", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-red-600">
+                    <span>Desconto de DSR:</span>
+                    <span>
+                      - R${" "}
+                      {Number(funcionarioRecibo.detalhes.desconto_dsr ?? 0).toLocaleString(
+                        "pt-BR",
+                        { minimumFractionDigits: 2 },
+                      )}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between text-red-600">
+                  <span>Faltas e DSR (histórico):</span>
+                  <span>
+                    - R${" "}
+                    {Number(funcionarioRecibo.detalhes?.desconto_faltas_dsr ?? 0).toLocaleString(
+                      "pt-BR",
+                      { minimumFractionDigits: 2 },
+                    )}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-red-600">
-                <span>Desconto Faltas & DSR:</span>
-                <span>
-                  - R${" "}
-                  {Number(funcionarioRecibo.detalhes?.desconto_faltas_dsr || 0).toLocaleString(
-                    "pt-BR",
-                    { minimumFractionDigits: 2 },
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between text-red-600">
-                <span>Outros Descontos / Vales:</span>
+                <span>Outros descontos conferidos:</span>
                 <span>
                   - R${" "}
                   {Number(funcionarioRecibo.detalhes?.descontos || 0).toLocaleString("pt-BR", {
@@ -1726,7 +1824,7 @@ export function FinanceiroPagina() {
                 </span>
               </div>
               <div className="border-t pt-2 flex justify-between font-bold text-base text-green-700">
-                <span>Valor Líquido a Pagar:</span>
+                <span>Líquido da competência (antes dos pagamentos):</span>
                 <span>
                   R${" "}
                   {Number(funcionarioRecibo.valor).toLocaleString("pt-BR", {
@@ -1735,13 +1833,37 @@ export function FinanceiroPagina() {
                 </span>
               </div>
             </div>
+            {funcionarioRecibo.detalhes?.tipo_registro === "folha" &&
+              funcionarioRecibo.detalhes.colaborador_id &&
+              session?.user.id && (
+                <PagamentosFolha
+                  empresa={funcionarioRecibo.empresa_id}
+                  usuario={session.user.id}
+                  fechamento={funcionarioRecibo.id}
+                  colaborador={funcionarioRecibo.detalhes.colaborador_id}
+                  competencia={funcionarioRecibo.data.slice(0, 7)}
+                  liquido={Number(funcionarioRecibo.valor)}
+                  bloqueado={funcionarioRecibo.status === "pago"}
+                  somenteConsulta
+                  aoConfirmarHistorico={setReciboHistoricoPronto}
+                />
+              )}
             <div className="pt-12 text-center space-y-1">
               <div className="border-t border-black w-64 mx-auto pt-1"></div>
               <p className="text-xs font-semibold">{funcionarioRecibo.titulo}</p>
               <p className="text-[10px] text-gray-500">Assinatura do Colaborador</p>
             </div>
             <div className="flex justify-end gap-2 pt-4 no-print">
-              <Button variant="outline" onClick={() => window.print()}>
+              <Button
+                variant="outline"
+                disabled={
+                  Boolean(
+                    funcionarioRecibo.detalhes?.tipo_registro === "folha" &&
+                    funcionarioRecibo.detalhes.colaborador_id,
+                  ) && !reciboHistoricoPronto
+                }
+                onClick={() => window.print()}
+              >
                 <Printer className="size-4 mr-1" /> Imprimir
               </Button>
               <Button onClick={() => setReciboAberto(false)}>Fechar</Button>

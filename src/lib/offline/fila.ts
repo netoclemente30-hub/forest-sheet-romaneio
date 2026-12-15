@@ -11,6 +11,7 @@ import type { PontoRastro } from '@/lib/exploracao';
 import type { DadosArvoreGPS } from '@/lib/exploracao-salvar';
 
 export type Op =
+  | { tipo: "folha_pagamento"; empresa_id: string; pagamento: import("@/lib/pagamento-folha").PagamentoNovo; log: LogCapturado }
   | { tipo: 'toras_virtuais'; empresa_id: string; toras: import('@/lib/toras-virtuais').ToraVirtual[]; remover: import('@/lib/toras-virtuais').ToraVirtual[]; lancamento?: { em: string; por: string; reverter: boolean }; conclusao?: { em: string; por: string }; log: LogCapturado }
   | { tipo: 'estoque_operacao'; empresa_id: string; operacao: string; tipo_operacao: string; dados: Record<string, unknown>; alvos: (number | string)[]; log: LogCapturado }
   | { tipo: 'aguardando_delete'; id: string; empresa_id: string; log: LogCapturado }
@@ -141,6 +142,10 @@ export function criarFila(store: FilaStore, onMudou: () => void = () => {}) {
       return itens.filter(i => i.estado !== "enviado").sort((a, b) => a.criadoEm - b.criadoEm);
     },
     async remover(id: string) {
+      const item = (await store.all()).find((i) => i.id === id);
+      if (item?.op.tipo === "folha_pagamento" && item.envio_iniciado && item.estado !== "enviado") {
+        throw new Error("O envio pode ter sido confirmado. Tente sincronizar novamente antes de descartar o pagamento.");
+      }
       await store.del(id);
       onMudou();
     },

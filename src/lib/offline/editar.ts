@@ -21,6 +21,7 @@ const camposTora: CampoFila[] = [
 
 export function camposDaFila(op: Op): CampoFila[] {
   switch (op.tipo) {
+    case 'folha_pagamento': return [];
     case 'toras_virtuais': return [];
     case 'estoque_operacao': case 'aguardando_delete': case 'cadastro_upsert': case 'romaneio_importado_salvar': case 'campo_update': return [];
     case 'pacote_serrado_salvar': return [{chave:'numero',rotulo:'Número do pacote'},{chave:'autex',rotulo:'AUTEX'},{chave:'data',rotulo:'Data'},{chave:'observacoes',rotulo:'Observações'}];

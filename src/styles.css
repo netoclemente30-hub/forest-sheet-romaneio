@@ -201,6 +201,11 @@
   .label-medidas { font-size: 15px; gap: 8px; }
 }
 @media print {
+  body:has(.recibo-folha-impressao) * { visibility: hidden; }
+  body:has(.recibo-folha-impressao) .recibo-folha-impressao,
+  body:has(.recibo-folha-impressao) .recibo-folha-impressao * { visibility: visible; }
+  body:has(.recibo-folha-impressao) .recibo-folha-overlay { position: static; display: block; overflow: visible; padding: 0; }
+  body:has(.recibo-folha-impressao) .recibo-folha-impressao { position: absolute; inset: 0; width: 100%; max-width: none; margin: 0; box-shadow: none; }
   .no-print { display: none !important; }
   body { background: var(--label-paper); }
   main { padding: 0 !important; max-width: none !important; }
