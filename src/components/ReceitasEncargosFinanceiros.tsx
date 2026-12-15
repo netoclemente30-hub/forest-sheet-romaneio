@@ -24,7 +24,9 @@ import {
   type OperacaoFinanceira,
 } from "@/lib/financeiro-operacao";
 import { gerarRelatorioFinanceiro } from "@/lib/financeiro-exportacao";
+import { carregarPagamentosRelatorio } from "@/lib/relatorio-geral-dados";
 import { salvarArquivo, type ArquivoGerado } from "@/lib/arquivo";
+import { fila } from "@/lib/offline/fila";
 
 type Props = {
   empresa: string;
@@ -183,7 +185,25 @@ export function ReceitasEncargosFinanceiros({
     setGerando(true);
     setArquivo(null);
     try {
-      setArquivo(await gerarRelatorioFinanceiro({ ...d, empresa, mes }, formato));
+      if (pendentes.isPending || pendentes.isError || pendentes.data?.length)
+        throw new Error("Confirme as operações financeiras pendentes antes de gerar o relatório.");
+      const filaLocal = await fila().listar();
+      if (
+        filaLocal.some(
+          (item) => item.op.tipo === "folha_pagamento" && item.op.empresa_id === empresa,
+        )
+      )
+        throw new Error("Sincronize os pagamentos da folha pendentes antes de gerar o relatório.");
+      const receitasAtualizadas = await carregarMovimentoFinanceiro(empresa, mes);
+      if (receitasAtualizadas.offline)
+        throw new Error("Sem conexão: não foi possível conferir todos os dados do relatório.");
+      const movimentoCompleto = await carregarPagamentosRelatorio(empresa, mes);
+      setArquivo(
+        await gerarRelatorioFinanceiro(
+          { ...receitasAtualizadas, ...movimentoCompleto, empresa, mes },
+          formato,
+        ),
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível gerar o relatório.");
     } finally {
@@ -313,19 +333,20 @@ export function ReceitasEncargosFinanceiros({
             não apenas vendas novas.
           </p>
           <p className="text-sm text-muted-foreground">
-            Caixa destas abas: {moeda((d?.totais.recebido ?? 0) - (d?.totais.encargos_pagos ?? 0))}.
-            Não inclui outras despesas nem folha; consulte os demonstrativos existentes abaixo.
+            O arquivo reúne receitas, encargos, lançamentos, pagamentos da folha e registros de 13º,
+            férias e acertos. Valores lançados e pagos podem se referir à mesma obrigação; confira
+            os quadros com o contador antes de somá-los.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button disabled={!d || d.offline || gerando} onClick={() => void exportar("pdf")}>
-              Preparar PDF financeiro
+              Preparar PDF financeiro geral
             </Button>
             <Button
               variant="outline"
               disabled={!d || d.offline || gerando}
               onClick={() => void exportar("excel")}
             >
-              Preparar Excel financeiro
+              Preparar Excel financeiro geral
             </Button>
           </div>
           {arquivo && (
