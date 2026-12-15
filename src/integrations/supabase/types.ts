@@ -389,6 +389,54 @@ export type Database = {
           },
         ]
       }
+      financeiro_encargos: {
+        Row: {
+          competencia: string
+          criado_em: string
+          criado_por: string
+          descricao: string
+          empresa_id: string
+          id: string
+          pago_em: string | null
+          tipo: string
+          valor_centavos: number
+          vencimento: string
+        }
+        ComputedFields: never
+        Insert: {
+          competencia: string
+          criado_em?: string
+          criado_por: string
+          descricao: string
+          empresa_id: string
+          id?: string
+          pago_em?: string | null
+          tipo: string
+          valor_centavos: number
+          vencimento: string
+        }
+        Update: {
+          competencia?: string
+          criado_em?: string
+          criado_por?: string
+          descricao?: string
+          empresa_id?: string
+          id?: string
+          pago_em?: string | null
+          tipo?: string
+          valor_centavos?: number
+          vencimento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_encargos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       financeiro_lancamentos: {
         Row: {
           autex: string | null
@@ -439,6 +487,136 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "financeiro_lancamentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      financeiro_operacoes: {
+        Row: {
+          acao: string
+          criado_em: string
+          dados: NonNullable<Json>
+          empresa_id: string
+          operacao_id: string
+          resultado: string
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          criado_em?: string
+          dados: NonNullable<Json>
+          empresa_id: string
+          operacao_id: string
+          resultado: string
+        }
+        Update: {
+          acao?: string
+          criado_em?: string
+          dados?: NonNullable<Json>
+          empresa_id?: string
+          operacao_id?: string
+          resultado?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_operacoes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      financeiro_recebimentos: {
+        Row: {
+          criado_em: string
+          criado_por: string
+          data: string
+          empresa_id: string
+          historico: string
+          id: string
+          receita_id: string
+          valor_centavos: number
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por: string
+          data: string
+          empresa_id: string
+          historico: string
+          id?: string
+          receita_id: string
+          valor_centavos: number
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string
+          data?: string
+          empresa_id?: string
+          historico?: string
+          id?: string
+          receita_id?: string
+          valor_centavos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_recebimentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "financeiro_recebimentos_empresa_id_receita_id_fkey"
+            columns: ["empresa_id", "receita_id"]
+            isOneToOne: false
+            referencedRelation: "financeiro_receitas"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
+      financeiro_receitas: {
+        Row: {
+          carga: string
+          cliente_documento: string
+          cliente_nome: string
+          criado_em: string
+          criado_por: string
+          data: string
+          empresa_id: string
+          id: string
+          valor_centavos: number
+        }
+        ComputedFields: never
+        Insert: {
+          carga: string
+          cliente_documento?: string
+          cliente_nome: string
+          criado_em?: string
+          criado_por: string
+          data: string
+          empresa_id: string
+          id?: string
+          valor_centavos: number
+        }
+        Update: {
+          carga?: string
+          cliente_documento?: string
+          cliente_nome?: string
+          criado_em?: string
+          criado_por?: string
+          data?: string
+          empresa_id?: string
+          id?: string
+          valor_centavos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_receitas_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
@@ -1767,6 +1945,20 @@ export type Database = {
       excluir_romaneio_toras: {
         Args: { _empresa: string; _id: string; _log: Json }
         Returns: undefined
+      }
+      financeiro_registrar: {
+        Args: {
+          _acao: string
+          _dados: Json
+          _empresa: string
+          _log: Json
+          _operacao: string
+        }
+        Returns: string
+      }
+      financeiro_totais: {
+        Args: { _empresa: string; _fim: string; _inicio: string }
+        Returns: Json
       }
       has_role: {
         Args: {
