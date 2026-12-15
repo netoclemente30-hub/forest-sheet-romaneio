@@ -1,8 +1,16 @@
 export type PresencaStatus = "presente" | "meio_dia" | "falta_dia_todo" | "falta_justificada";
 export type PresencaLocal = {
-  id: string; empresaId: string; funcionarioId: string; funcionarioNome: string; data: string;
-  turno: "08h" | "14h"; status: PresencaStatus; justificativa: string | null;
-  criadoEm: string; sincronizadaEm: string | null;
+  id: string;
+  empresaId: string;
+  funcionarioId: string;
+  funcionarioNome: string;
+  colaboradorId?: string | null;
+  data: string;
+  turno: "08h" | "14h";
+  status: PresencaStatus;
+  justificativa: string | null;
+  criadoEm: string;
+  sincronizadaEm: string | null;
 };
 export type ColaboradorLocal = {
   id: string;
@@ -17,12 +25,24 @@ export type ColaboradorLocal = {
   atualizadoEm: string;
 };
 export type FotoGeorreferenciada = {
-  id: string; empresaId: string; autex: string; rastroId: string;
+  id: string;
+  empresaId: string;
+  autex: string;
+  rastroId: string;
   blob: Blob; /** Cópia visual com coordenadas; blob permanece sempre o arquivo original. */
-  blobMarcado?: Blob; nome: string; mimeType: string; lat: number; lng: number;
-  utmZona: number | null; utmHemisferio: "N" | "S" | null;
-  utmLeste: number | null; utmNorte: number | null; precisao: number | null;
-  capturadaEm: string; arvoreNumero: number | null; especie: string | null;
+  blobMarcado?: Blob;
+  nome: string;
+  mimeType: string;
+  lat: number;
+  lng: number;
+  utmZona: number | null;
+  utmHemisferio: "N" | "S" | null;
+  utmLeste: number | null;
+  utmNorte: number | null;
+  precisao: number | null;
+  capturadaEm: string;
+  arvoreNumero: number | null;
+  especie: string | null;
   explanadaNome: string | null;
 };
 
@@ -31,35 +51,60 @@ type Store = "presencas" | "fotos" | "tiles" | "colaboradores";
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB não está disponível neste aparelho."));
+    if (typeof indexedDB === "undefined")
+      return reject(new Error("IndexedDB não está disponível neste aparelho."));
     const req = indexedDB.open(DB, 2);
     req.onupgradeneeded = () => {
       for (const nome of ["presencas", "fotos", "tiles", "colaboradores"]) {
-        if (!req.result.objectStoreNames.contains(nome)) req.result.createObjectStore(nome, { keyPath: "id" });
+        if (!req.result.objectStoreNames.contains(nome))
+          req.result.createObjectStore(nome, { keyPath: "id" });
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("Não foi possível abrir o armazenamento local."));
+    req.onerror = () =>
+      reject(req.error ?? new Error("Não foi possível abrir o armazenamento local."));
     req.onblocked = () => reject(new Error("Armazenamento local bloqueado por outra aba."));
   });
 }
 
-function transacionar<T>(store: Store, mode: IDBTransactionMode, executar: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return abrir().then((db) => new Promise<T>((resolve, reject) => {
-    let resultado: T;
-    let erro: DOMException | null = null;
-    const tx = db.transaction(store, mode);
-    const req = executar(tx.objectStore(store));
-    req.onsuccess = () => { resultado = req.result; };
-    req.onerror = () => { erro = req.error; };
-    tx.oncomplete = () => { db.close(); resolve(resultado); };
-    tx.onabort = tx.onerror = () => { db.close(); reject(erro ?? tx.error ?? new Error("A gravação local falhou.")); };
-  }));
+function transacionar<T>(
+  store: Store,
+  mode: IDBTransactionMode,
+  executar: (s: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  return abrir().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        let resultado: T;
+        let erro: DOMException | null = null;
+        const tx = db.transaction(store, mode);
+        const req = executar(tx.objectStore(store));
+        req.onsuccess = () => {
+          resultado = req.result;
+        };
+        req.onerror = () => {
+          erro = req.error;
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve(resultado);
+        };
+        tx.onabort = tx.onerror = () => {
+          db.close();
+          reject(erro ?? tx.error ?? new Error("A gravação local falhou."));
+        };
+      }),
+  );
 }
 
-export const guardarPresencaLocal = (registro: PresencaLocal) => transacionar("presencas", "readwrite", (s) => s.put(registro));
+export const guardarPresencaLocal = (registro: PresencaLocal) =>
+  transacionar("presencas", "readwrite", (s) => s.put(registro));
 // Mescla em uma única transação: um download nunca substitui edição pendente.
-export async function mesclarPresencasRemotas(empresaId: string, usuarioId: string, remotas: PresencaLocal[]) {
+export async function mesclarPresencasRemotas(
+  empresaId: string,
+  usuarioId: string,
+  remotas: PresencaLocal[],
+) {
   const db = await abrir();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -70,16 +115,29 @@ export async function mesclarPresencasRemotas(empresaId: string, usuarioId: stri
         const locais = req.result as PresencaLocal[];
         for (const remota of remotas) {
           if (remota.empresaId !== empresaId) continue;
-          const conflito = locais.some((local) => !local.sincronizadaEm &&
-            (local.id === remota.id || (local.empresaId === empresaId &&
-              local.data === remota.data && local.turno === remota.turno && local.funcionarioNome === remota.funcionarioNome)));
-          if (!conflito && !locais.some(local => local.id === remota.id && (local.empresaId !== empresaId))) store.put(remota);
+          const conflito = locais.some(
+            (local) =>
+              !local.sincronizadaEm &&
+              (local.id === remota.id ||
+                (local.empresaId === empresaId &&
+                  local.data === remota.data &&
+                  local.turno === remota.turno &&
+                  local.funcionarioNome === remota.funcionarioNome)),
+          );
+          if (
+            !conflito &&
+            !locais.some((local) => local.id === remota.id && local.empresaId !== empresaId)
+          )
+            store.put(remota);
         }
       };
       tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Falha ao atualizar presenças locais."));
+      tx.onabort = tx.onerror = () =>
+        reject(tx.error ?? new Error("Falha ao atualizar presenças locais."));
     });
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 }
 
 // Uma edição feita durante o envio continua pendente, inclusive em outra aba.
@@ -91,15 +149,23 @@ export async function confirmarPresencaEnviada(enviada: PresencaLocal) {
       const store = tx.objectStore("presencas");
       const req = store.get(enviada.id);
       req.onsuccess = () => {
-        if (JSON.stringify(req.result) === JSON.stringify(enviada)) store.put({ ...enviada, sincronizadaEm: new Date().toISOString() });
+        if (JSON.stringify(req.result) === JSON.stringify(enviada))
+          store.put({ ...enviada, sincronizadaEm: new Date().toISOString() });
       };
       tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Falha ao confirmar presença local."));
+      tx.onabort = tx.onerror = () =>
+        reject(tx.error ?? new Error("Falha ao confirmar presença local."));
     });
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 }
-export const guardarColaboradorLocal = (registro: ColaboradorLocal) => transacionar("colaboradores", "readwrite", (s) => s.put(registro));
-export async function sincronizarColaboradoresFinanceiros(empresaId: string, registros: ColaboradorLocal[]) {
+export const guardarColaboradorLocal = (registro: ColaboradorLocal) =>
+  transacionar("colaboradores", "readwrite", (s) => s.put(registro));
+export async function sincronizarColaboradoresFinanceiros(
+  empresaId: string,
+  registros: ColaboradorLocal[],
+) {
   const db = await abrir();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("colaboradores", "readwrite");
@@ -109,15 +175,23 @@ export async function sincronizarColaboradoresFinanceiros(empresaId: string, reg
       const recebidos = new Set(registros.map((r) => r.id));
       const agora = new Date().toISOString();
       for (const anterior of requisicao.result as ColaboradorLocal[]) {
-        if (anterior.empresaId === empresaId && anterior.origem === "financeiro" && !recebidos.has(anterior.id)) {
+        if (
+          anterior.empresaId === empresaId &&
+          anterior.origem === "financeiro" &&
+          !recebidos.has(anterior.id)
+        ) {
           store.put({ ...anterior, ativo: false, atualizadoEm: agora });
         }
       }
       for (const registro of registros) store.put({ ...registro, empresaId, origem: "financeiro" });
     };
-    requisicao.onerror = () => reject(requisicao.error ?? new Error("Não foi possível sincronizar os colaboradores locais."));
+    requisicao.onerror = () =>
+      reject(
+        requisicao.error ?? new Error("Não foi possível sincronizar os colaboradores locais."),
+      );
     tx.oncomplete = () => resolve();
-    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("Não foi possível sincronizar os colaboradores locais."));
+    tx.onabort = tx.onerror = () =>
+      reject(tx.error ?? new Error("Não foi possível sincronizar os colaboradores locais."));
   }).finally(() => db.close());
 }
 export const listarColaboradoresLocais = async (empresaId: string) =>
@@ -132,9 +206,13 @@ export const listarPresencasLocais = async (empresaId: string, funcionarioId: st
 // já confirmados podem ser consultados por outros usuários autorizados da empresa.
 export const listarPresencasEmpresa = async (empresaId: string, usuarioId: string) =>
   (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll()))
-    .filter((p) => p.empresaId === empresaId && (Boolean(p.sincronizadaEm) || p.funcionarioId === usuarioId))
+    .filter(
+      (p) =>
+        p.empresaId === empresaId && (Boolean(p.sincronizadaEm) || p.funcionarioId === usuarioId),
+    )
     .sort((a, b) => b.data.localeCompare(a.data) || a.turno.localeCompare(b.turno));
-export const guardarFotoLocal = (foto: FotoGeorreferenciada) => transacionar("fotos", "readwrite", (s) => s.put(foto));
+export const guardarFotoLocal = (foto: FotoGeorreferenciada) =>
+  transacionar("fotos", "readwrite", (s) => s.put(foto));
 export const listarFotosRastro = async (empresaId: string, autex: string, rastroId: string) =>
   (await transacionar<FotoGeorreferenciada[]>("fotos", "readonly", (s) => s.getAll()))
     .filter((f) => f.empresaId === empresaId && f.autex === autex && f.rastroId === rastroId)

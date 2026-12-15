@@ -19,14 +19,16 @@ const buildApp = (() => {
   if (sha && /^[a-f0-9]{40}$/i.test(sha)) return sha.slice(0, 7);
   try {
     return execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
-      cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+      cwd: __dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
     }).trim();
   } catch {
     return "";
   }
 })();
 // Variáveis de servidor (sem prefixo VITE_) só em process.env; nunca no bundle do cliente.
-Object.assign(process.env, loadEnv(process.env['NODE_ENV'] ?? "development", process.cwd(), ""));
+Object.assign(process.env, loadEnv(process.env["NODE_ENV"] ?? "development", process.cwd(), ""));
 
 export default defineConfig({
   ...(android ? { nitro: false } : {}),
@@ -42,56 +44,66 @@ export default defineConfig({
     ...(android ? { build: { outDir: ".output/android" } } : {}),
     resolve: {
       alias: [
-        { find: "entities/lib/decode.js", replacement: path.resolve(__dirname, "node_modules/entities/lib/decode.js") },
-        { find: "entities/lib/encode.js", replacement: path.resolve(__dirname, "node_modules/entities/lib/encode.js") },
+        {
+          find: "entities/lib/decode.js",
+          replacement: path.resolve(__dirname, "node_modules/entities/lib/decode.js"),
+        },
+        {
+          find: "entities/lib/encode.js",
+          replacement: path.resolve(__dirname, "node_modules/entities/lib/encode.js"),
+        },
         { find: /^entities$/, replacement: path.resolve(__dirname, "node_modules/entities") },
       ],
     },
-    plugins: android ? [] : [
-      VitePWA({
-        outDir: ".output/public",
-        strategies: "generateSW",
-        registerType: "autoUpdate",
-        injectRegister: null, // o registro é só pelo wrapper src/lib/pwa-register.ts
-        devOptions: { enabled: false }, // nunca emite SW em dev
-        filename: "sw.js",
-        manifest: false, // manifesto servido de public/manifest.webmanifest
-        workbox: {
-          // Nitro serve o conteúdo de .output/public na raiz do site.
-          globDirectory: path.resolve(__dirname, ".output/public"),
-           globPatterns: ["**/*.{js,css,woff,woff2,png,jpg,jpeg,svg,ico,webmanifest}", "**/offline.html"],
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-          globIgnores: ["**/server/**", "**/sw.js", "**/workbox-*.js"],
-           clientsClaim: true,
-           skipWaiting: true,
-           // NavigationRoute de navigateFallback precede runtimeCaching e
-           // substituiria TODAS as páginas. Usar PrecacheFallbackPlugin apenas
-           // quando NetworkFirst não encontra rede nem a página salva.
-          navigateFallback: null,
-           navigateFallbackDenylist: [/^\/~oauth/],
-          runtimeCaching: [
-            {
-              // Navegações/HTML: rede primeiro, nunca cache-first
-               urlPattern: navegacaoOffline,
-              handler: "NetworkFirst",
-               options: {
-                 cacheName: "paginas",
-                 networkTimeoutSeconds: 3,
-                 cacheableResponse: { statuses: [200] },
-                 precacheFallback: { fallbackURL: "/offline.html" },
-                 plugins: [paginaOfflinePlugin],
-               },
+    plugins: android
+      ? []
+      : [
+          VitePWA({
+            outDir: ".output/public",
+            strategies: "generateSW",
+            registerType: "autoUpdate",
+            injectRegister: null, // o registro é só pelo wrapper src/lib/pwa-register.ts
+            devOptions: { enabled: false }, // nunca emite SW em dev
+            filename: "sw.js",
+            manifest: false, // manifesto servido de public/manifest.webmanifest
+            workbox: {
+              // Nitro serve o conteúdo de .output/public na raiz do site.
+              globDirectory: path.resolve(__dirname, ".output/public"),
+              globPatterns: ["**/*.{js,css,woff,woff2,png,jpg,jpeg,svg,ico,webmanifest,html}"],
+              maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+              globIgnores: ["**/server/**", "**/sw.js", "**/workbox-*.js"],
+              clientsClaim: true,
+              skipWaiting: true,
+              // NavigationRoute de navigateFallback precede runtimeCaching e
+              // substituiria TODAS as páginas. Usar PrecacheFallbackPlugin apenas
+              // quando NetworkFirst não encontra rede nem a página salva.
+              navigateFallback: null,
+              navigateFallbackDenylist: [/^\/~oauth/],
+              runtimeCaching: [
+                {
+                  // Navegações/HTML: rede primeiro, nunca cache-first
+                  urlPattern: navegacaoOffline,
+                  handler: "NetworkFirst",
+                  options: {
+                    cacheName: "paginas",
+                    networkTimeoutSeconds: 3,
+                    cacheableResponse: { statuses: [200] },
+                    precacheFallback: { fallbackURL: "/offline.html" },
+                    plugins: [paginaOfflinePlugin],
+                  },
+                },
+                {
+                  // Assets com hash same-origin: cache-first
+                  urlPattern: ({ url, request }: { url: URL; request: Request }) =>
+                    url.origin === self.location.origin &&
+                    request.destination !== "document" &&
+                    /\/assets\//.test(url.pathname),
+                  handler: "CacheFirst",
+                  options: { cacheName: "assets" },
+                },
+              ],
             },
-            {
-              // Assets com hash same-origin: cache-first
-              urlPattern: ({ url, request }: { url: URL; request: Request }) =>
-                url.origin === self.location.origin && request.destination !== "document" && /\/assets\//.test(url.pathname),
-              handler: "CacheFirst",
-              options: { cacheName: "assets" },
-            },
-          ],
-        },
-      }),
-    ],
+          }),
+        ],
   },
 });

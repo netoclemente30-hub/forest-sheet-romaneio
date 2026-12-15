@@ -15,6 +15,7 @@ import { sessaoDoAparelho } from '@/lib/offline/sessao';
 function descrever(op: Op): string {
   if (op.log?.detalhe) return `${op.log.acao} · ${op.log.detalhe}`;
   switch (op.tipo) {
+    case "folha_pagamento": return "Pagamento de folha aguardando confirmação";
     case 'toras_virtuais': return `Simulações virtuais · ${op.toras.length} inclusões · ${op.remover.length} exclusões`;
     case 'estoque_operacao': return op.log.detalhe;
     case 'aguardando_delete': return 'Exclusão de tora não identificada';
@@ -123,7 +124,16 @@ export function SyncStatus() {
 
   async function descartar(item: ItemFila) {
     if (!window.confirm(`Descartar este lançamento? Ele não será enviado.\n\n${descrever(item.op)}`)) return;
-    try { await fila().remover(item.id); toast.success("Lançamento descartado"); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível descartar"); }
+    try {
+      if (item.op.tipo === "folha_pagamento") {
+        if (!navigator.locks) throw new Error("Este aparelho não permite confirmar com segurança se o envio está em andamento.");
+        await navigator.locks.request("gestor-fila-sync", { ifAvailable: true }, async (lock) => {
+          if (!lock) throw new Error("Sincronização em andamento. Aguarde antes de descartar.");
+          await fila().remover(item.id);
+        });
+      } else await fila().remover(item.id);
+      toast.success("Lançamento descartado");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível descartar"); }
   }
 
   useEffect(() => {
@@ -170,7 +180,7 @@ export function SyncStatus() {
                 <div className="text-sm text-destructive break-words">{explicar(i.erro ?? "")}</div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" disabled={sync} onClick={() => tentarDeNovo(i.id)}><RefreshCw /> Tentar de novo</Button>
-                  {!i.envio_iniciado && i.op.tipo !== "toras_virtuais" && i.op.tipo !== 'estoque_operacao' && i.op.tipo !== 'aguardando_delete' && i.op.tipo !== "rastro_salvar" && i.op.tipo !== "arrasto_toras" && i.op.tipo !== "arrasto_arvore" && i.op.tipo !== "transferencia_explanada" && <Button size="sm" variant="outline" disabled={sync} onClick={() => setEditando(i)}><Pencil /> Editar</Button>}
+                  {!i.envio_iniciado && i.op.tipo !== "folha_pagamento" && i.op.tipo !== "toras_virtuais" && i.op.tipo !== 'estoque_operacao' && i.op.tipo !== 'aguardando_delete' && i.op.tipo !== "rastro_salvar" && i.op.tipo !== "arrasto_toras" && i.op.tipo !== "arrasto_arvore" && i.op.tipo !== "transferencia_explanada" && <Button size="sm" variant="outline" disabled={sync} onClick={() => setEditando(i)}><Pencil /> Editar</Button>}
                   <Button size="sm" variant="destructive" disabled={sync} onClick={() => descartar(i)}><Trash2 /> Descartar</Button>
                 </div>
               </div>
