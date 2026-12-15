@@ -49,6 +49,8 @@ describe('compartilhamento virtual offline', () => {
   });
 
   it('confirma e desfaz offline somente o lote exato, sem alterar medidas', async () => {
+    let instante = Date.now();
+    const relogio = vi.spyOn(Date, 'now').mockImplementation(() => ++instante);
     const a = tora(), b = tora(2);
     await idb.put('cache', { dados: [a, b] }, 'usuario:empresa:toras-virtuais-compartilhadas');
     await confirmarLancamentoVirtuais('empresa', [a.id, a.id]);
@@ -60,6 +62,7 @@ describe('compartilhamento virtual offline', () => {
     await confirmarLancamentoVirtuais('empresa', [a.id]);
     expect(await idb.getAll('fila')).toHaveLength(1);
     await confirmarLancamentoVirtuais('empresa', [a.id], true);
+    relogio.mockRestore();
     itens = (await idb.getAll<ItemFila>('fila')).sort((x, y) => x.criadoEm - y.criadoEm);
     expect(projetarVirtuais([a, b], itens, 'empresa')[0]).toMatchObject({ lancadaEm: null, lancadaPor: null });
     expect(a.lancadaEm).toBeUndefined();
