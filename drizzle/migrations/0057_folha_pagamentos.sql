@@ -105,3 +105,4 @@ DROP TRIGGER IF EXISTS proteger_fechamento_com_pagamentos ON public.financeiro_l
 CREATE TRIGGER proteger_fechamento_com_pagamentos BEFORE UPDATE OR DELETE ON public.financeiro_lancamentos
   FOR EACH ROW EXECUTE FUNCTION public.proteger_fechamento_com_pagamentos();
 --> statement-breakpoint
+NOTIFY pgrst, 'reload schema';
