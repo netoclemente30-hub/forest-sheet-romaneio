@@ -442,6 +442,13 @@
       "when": 1797369179880,
       "tag": "0062_indice_recebimentos_empresa_receita",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797371000000,
+      "tag": "0063_edicao_financeiro",
+      "breakpoints": true
     }
   ]
 }
