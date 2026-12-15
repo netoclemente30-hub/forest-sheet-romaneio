@@ -2,6 +2,7 @@ import { comCache } from "@/lib/offline/cache";
 import { redeDisponivel } from "@/lib/offline/conexao";
 import { PagamentosFolha } from "@/components/PagamentosFolha";
 import { ReceitasEncargosFinanceiros } from "@/components/ReceitasEncargosFinanceiros";
+import { ClientesFinanceiros } from "@/components/ClientesFinanceiros";
 import { ProvisoesFinanceiras } from "@/components/ProvisoesFinanceiras";
 import { colaboradoresProvisao } from "@/lib/provisoes-dados";
 import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
@@ -111,6 +112,7 @@ export function FinanceiroPagina() {
     | "provisoes"
     | "receitas"
     | "encargos"
+    | "clientes"
   >("funcionarios");
 
   // Filtros
@@ -871,6 +873,7 @@ export function FinanceiroPagina() {
               subabaAtiva === "provisoes" ||
               subabaAtiva === "receitas" ||
               subabaAtiva === "encargos" ||
+              subabaAtiva === "clientes" ||
               (somenteLeitura && subabaAtiva !== "despesas")
             }
             className="bg-green-600 hover:bg-green-700 text-white font-semibold"
@@ -891,6 +894,7 @@ export function FinanceiroPagina() {
           { key: "exploracao", label: "Exploração", icon: Truck },
           { key: "relatorio_mensal", label: "Relatório Mensal", icon: FileText },
           { key: "receitas", label: "Receitas", icon: TrendingUp },
+          { key: "clientes", label: "Clientes", icon: Users },
           { key: "encargos", label: "Impostos e encargos trabalhistas", icon: Receipt },
           { key: "provisoes", label: "13º, Férias e Acerto", icon: CalendarCheck },
         ].map((tab) => {
@@ -913,7 +917,14 @@ export function FinanceiroPagina() {
         })}
       </div>
 
-      {subabaAtiva === "receitas" || subabaAtiva === "encargos" ? (
+      {subabaAtiva === "clientes" ? (
+        <ClientesFinanceiros
+          key={`${empresa}:${session?.user.id}:${mesAno}`}
+          empresa={empresa ?? ""}
+          usuario={session?.user.id ?? ""}
+          mes={mesAno}
+        />
+      ) : subabaAtiva === "receitas" || subabaAtiva === "encargos" ? (
         <ReceitasEncargosFinanceiros
           key={`${empresa}:${session?.user.id}:${subabaAtiva}:${mesAno}`}
           empresa={empresa ?? ""}
