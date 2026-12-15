@@ -13,6 +13,16 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    exclude:
+      process.env["TEST_INTEGRATION_LOCAL"] === "1" && !process.env["CI"]
+        ? ["**/node_modules/**"]
+        : ["**/node_modules/**", "src/**/*.integration.{test,spec}.{ts,tsx}"],
+    env: {
+      VITE_SUPABASE_URL: "https://offline.invalid",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "offline-test-key",
+      SUPABASE_URL: "https://offline.invalid",
+      SUPABASE_PUBLISHABLE_KEY: "offline-test-key",
+    },
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
