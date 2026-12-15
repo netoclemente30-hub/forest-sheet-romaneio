@@ -1,7 +1,9 @@
+import { comCache } from "@/lib/offline/cache";
+import { redeDisponivel } from "@/lib/offline/conexao";
 import { PagamentosFolha } from "@/components/PagamentosFolha";
 import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
 import { estimarEncargosFolha, type VinculoFolha } from "@/lib/estimativa-folha";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { calcularFaltasGerenciais } from "@/lib/faltas-gerenciais";
 import type { PresencaFechamento } from "@/lib/fechamento-gerencial";
 import { listarPresencasEmpresa } from "@/lib/campo-local";
@@ -93,6 +95,8 @@ export function FinanceiroPagina() {
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
   const [loading, setLoading] = useState(true);
+  const consultaFinanceiro = useRef(0);
+  const [avisoFinanceiro, setAvisoFinanceiro] = useState("");
 
   const [subabaAtiva, setSubabaAtiva] = useState<
     "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal"
@@ -354,6 +358,7 @@ export function FinanceiroPagina() {
   ]);
 
   const carregar = useCallback(async () => {
+    const consulta = ++consultaFinanceiro.current;
     if (!empresa) {
       setLoading(false);
       setLancamentos([]);
@@ -361,17 +366,37 @@ export function FinanceiroPagina() {
     }
     setLoading(true);
     try {
-      const { data: dados, error } = await supabase
-        .from("financeiro_lancamentos")
-        .select("*")
-        .eq("empresa_id", empresa)
-        .order("data", { ascending: false });
-      if (error) {
-        console.warn(error.message);
-        setLancamentos([]);
-      } else {
-        const itens = (dados as unknown as LancamentoFinanceiro[]) ?? [];
-        setLancamentos(itens);
+      const itens = await comCache<LancamentoFinanceiro>(
+        "financeiro-lancamentos",
+        async () => {
+          const todos: LancamentoFinanceiro[] = [];
+          for (let inicio = 0; ; inicio += 500) {
+            const { data: dados, error } = await supabase
+              .from("financeiro_lancamentos")
+              .select("*")
+              .eq("empresa_id", empresa)
+              .order("data", { ascending: false })
+              .order("id", { ascending: true })
+              .range(inicio, inicio + 499);
+            if (error) throw error;
+            const pagina = (dados ?? []) as unknown as LancamentoFinanceiro[];
+            todos.push(...pagina);
+            if (pagina.length < 500) break;
+          }
+          return todos;
+        },
+        empresa,
+      );
+      if (consulta !== consultaFinanceiro.current) return;
+      setLancamentos(itens);
+      setAvisoFinanceiro(
+        redeDisponivel()
+          ? ""
+          : itens.length
+            ? "Sem conexão: exibindo a última cópia financeira deste aparelho. Os saldos serão conferidos pelo servidor na sincronização."
+            : "Sem conexão e sem cópia financeira disponível neste aparelho.",
+      );
+      if (itens.length) {
         const equipe = new Map<string, ColaboradorLocal>();
         const perfisCadastro = new Set<string>();
         for (const item of itens.filter((registro) => registro.subaba === "funcionarios")) {
@@ -402,20 +427,29 @@ export function FinanceiroPagina() {
         }
         const colaboradoresLocais = [...equipe.values()];
         try {
-          await sincronizarColaboradoresFinanceiros(empresa, colaboradoresLocais);
+          if (redeDisponivel())
+            await sincronizarColaboradoresFinanceiros(empresa, colaboradoresLocais);
         } catch (cacheError) {
           console.warn("Não foi possível atualizar o cache local da equipe.", cacheError);
         }
       }
     } catch (err) {
+      if (consulta !== consultaFinanceiro.current) return;
       console.warn(err);
+      setAvisoFinanceiro(
+        "Não foi possível consultar o financeiro ou confirmar o acesso à empresa.",
+      );
       setLancamentos([]);
     }
-    setLoading(false);
+    if (consulta === consultaFinanceiro.current) setLoading(false);
   }, [empresa]);
 
   useEffect(() => {
+    const sequencia = consultaFinanceiro;
     void carregar();
+    return () => {
+      sequencia.current++;
+    };
   }, [carregar]);
 
   function abrirNovo() {
@@ -906,6 +940,11 @@ export function FinanceiroPagina() {
         </div>
       </div>
 
+      {avisoFinanceiro && (
+        <p role="status" className="rounded border border-amber-500 p-3 text-sm">
+          {avisoFinanceiro}
+        </p>
+      )}
       {!empresa && (
         <p className="text-sm text-destructive">
           Selecione uma empresa no topo para gerenciar o financeiro.

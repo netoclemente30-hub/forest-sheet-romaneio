@@ -102,6 +102,22 @@ describe("histórico e pagamento de folha", () => {
     );
     expect(mocks.enfileirar).not.toHaveBeenCalled();
   });
+  it("guarda intenção offline sem marcar a parcela como paga", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      render(<PagamentosFolha {...props} />);
+      await screen.findByText(/Histórico indisponível offline/);
+      fireEvent.change(screen.getByLabelText("Valor do pagamento"), { target: { value: "300" } });
+      fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "PIX" } });
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      await waitFor(() => expect(mocks.enfileirar).toHaveBeenCalledTimes(1));
+      expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/aguarda confirmação/));
+      expect(screen.queryByText(/Pagamentos confirmados na nuvem/)).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+    }
+  });
   it("mostra histórico em modo de recibo sem formulário de pagamento", async () => {
     render(<PagamentosFolha {...props} somenteConsulta />);
     await screen.findByText(/Pagamentos confirmados na nuvem/);
