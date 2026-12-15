@@ -35,11 +35,30 @@ export const encargoSchema = z.object({
   pago_em: z.union([dataCivil, z.literal("")]),
 });
 export const pagarEncargoSchema = z.object({ encargo_id: z.string().uuid(), pago_em: dataCivil });
-export type AcaoFinanceira = "venda" | "receber" | "encargo" | "pagar_encargo";
+export const editarVendaSchema = z.object({
+  receita_id: z.string().uuid(),
+  cliente_nome: z.string().trim().min(1).max(200),
+  cliente_documento: z.string().trim().max(40),
+  carga: z.string().trim().min(1).max(200),
+  data: dataCivil,
+  valor_centavos: dinheiro,
+});
+export const editarEncargoSchema = z.object({
+  encargo_id: z.string().uuid(),
+  competencia: dataCivil.refine((s) => s.endsWith("-01"), "Informe a competência"),
+  tipo: z.enum(["INSS", "FGTS", "Impostos", "Outros"]),
+  descricao: z.string().trim().min(1).max(1000),
+  valor_centavos: dinheiro,
+  vencimento: dataCivil,
+});
+export type AcaoFinanceira =
+  "venda" | "receber" | "encargo" | "pagar_encargo" | "editar_venda" | "editar_encargo";
 export function validarOperacao(acao: AcaoFinanceira, dados: unknown) {
   if (acao === "venda") return vendaSchema.parse(dados);
   if (acao === "receber") return receberSchema.parse(dados);
   if (acao === "encargo") return encargoSchema.parse(dados);
+  if (acao === "editar_venda") return editarVendaSchema.parse(dados);
+  if (acao === "editar_encargo") return editarEncargoSchema.parse(dados);
   return pagarEncargoSchema.parse(dados);
 }
 /** Parse decimal strings directly, never multiply a floating monetary value. */
