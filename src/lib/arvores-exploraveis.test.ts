@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { categoriaExploravel, filtrarArvoresAutex } from "./arvores-exploraveis";
+import { lerBase } from "./import-base";
+import { resumoBase } from "./filtros-base";
+import { ROTULO_CLASSIFICACAO } from "./engenheiro/inventario";
 
 describe("árvores da AUTEX na Base", () => {
   const arvores = [
@@ -23,5 +26,27 @@ describe("árvores da AUTEX na Base", () => {
   it("mostra as demais categorias somente quando solicitado, sem incluir outras AUTEX ou empresas", () => {
     expect(filtrarArvoresAutex(arvores, "A", "E", true).map(a => a.numero)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(filtrarArvoresAutex(arvores, "A", null, true)).toEqual([]);
+  });
+  it.each(["Corte", "CORTE", "  corte  "])("reconhece %s como explorável", (categoria) => {
+    expect(categoriaExploravel(categoria)).toBe(true);
+  });
+  it.each(["Porta-semente", "Remanescente", "Proibida / APP", "Não corte", "", null, undefined])("não libera a categoria %s", (categoria) => {
+    expect(categoriaExploravel(categoria)).toBe(false);
+  });
+  it("inclui Corte importado do Engenheiro na ficha e nos totais sem cruzar empresa ou AUTEX", () => {
+    const importadas = [...lerBase([
+      ["Número", "Espécie", "Categoria", "Volume", "AUTEX"],
+      [10, "Jatobá", ROTULO_CLASSIFICACAO.CORTE, "3,5", "A"],
+      [11, "Jatobá", ROTULO_CLASSIFICACAO.PORTA_SEMENTE, 8, "A"],
+      [12, "Jatobá", ROTULO_CLASSIFICACAO.REMANESCENTE, 9, "A"],
+      [13, "Jatobá", ROTULO_CLASSIFICACAO.PROIBIDA_APP, 10, "A"],
+      [14, "Jatobá", ROTULO_CLASSIFICACAO.CORTE, 20, "B"],
+    ]).values()].map(a => ({ ...a, empresa_id: "E" }));
+    const dados = [...importadas, { ...importadas[0]!, numero: 15, empresa_id: "outra" }];
+    const ficha = filtrarArvoresAutex(dados, "A", "E");
+    expect(ficha.map(a => a.numero)).toEqual([10]);
+    expect(ficha.reduce((s, a) => s + (a.volume ?? 0), 0)).toBe(3.5);
+    expect(resumoBase(filtrarArvoresAutex(dados, "A", "E", true))).toEqual({ quantidade: 1, censo: 4, volume: 3.5 });
+    expect(dados[0]?.categoria).toBe("Corte");
   });
 });

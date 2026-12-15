@@ -14,6 +14,9 @@ describe("filtros e totais da Base", () => {
   it("soma somente os volumes exploráveis", () => {
     expect(resumoBase(dados)).toEqual({ quantidade: 3, censo: 7, volume: 9 });
   });
+  it("conta Corte junto às categorias exploráveis anteriores", () => {
+    expect(resumoBase([...dados, { nome_vulgar: "Jatobá", categoria: "Corte", volume: 3.5 }])).toEqual({ quantidade: 4, censo: 8, volume: 12.5 });
+  });
   it("combina espécie e categoria e recalcula o volume do subconjunto", () => {
     const filtradas = filtrarBase(dados, ["Cupiúba"], ["A explorar", "Porta semente"]);
     expect(filtradas).toHaveLength(2);
