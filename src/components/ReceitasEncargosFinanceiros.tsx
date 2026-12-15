@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { EditarFinanceiro, type RegistroEditavel } from "./EditarFinanceiro";
 import {
   carregarMovimentoFinanceiro,
   registrarMovimentoFinanceiro,
@@ -59,6 +60,7 @@ export function ReceitasEncargosFinanceiros({
     retry: false,
   });
   const [novo, setNovo] = useState(false);
+  const [editando, setEditando] = useState<RegistroEditavel | null>(null);
   const [selecionada, setSelecionada] = useState<Receita | null>(null);
   const [quitar, setQuitar] = useState(false);
   const [nome, setNome] = useState("");
@@ -110,6 +112,7 @@ export function ReceitasEncargosFinanceiros({
     onSuccess: () => {
       toast.success("Registro confirmado.");
       setNovo(false);
+      setEditando(null);
       setSelecionada(null);
       setPagandoEncargo("");
       setValor("");
@@ -395,6 +398,7 @@ export function ReceitasEncargosFinanceiros({
               disabled={bloqueado}
               onClick={() => {
                 setNovo(!novo);
+                setEditando(null);
                 setSelecionada(null);
                 setPagandoEncargo("");
                 setValor("");
@@ -404,6 +408,15 @@ export function ReceitasEncargosFinanceiros({
               {modo === "receitas" ? "Cadastrar venda / carga" : "Lançar imposto ou encargo"}
             </Button>
           </div>
+          {editando && (
+            <EditarFinanceiro
+              key={`${editando.tipo}:${editando.registro.id}`}
+              item={editando}
+              bloqueado={bloqueado}
+              confirmar={(acao, dados) => void enviar(acao, dados)}
+              cancelar={() => setEditando(null)}
+            />
+          )}
           {novo && (
             <form
               className="rounded-xl border p-4 grid grid-cols-1 sm:grid-cols-2 gap-4"
@@ -579,9 +592,25 @@ export function ReceitasEncargosFinanceiros({
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
+                        variant="outline"
+                        disabled={bloqueado}
+                        onClick={() => {
+                          setNovo(false);
+                          setSelecionada(null);
+                          setEditando({
+                            tipo: "venda",
+                            registro: r,
+                            recebimentos: d?.recebimentos ?? [],
+                          });
+                        }}
+                      >
+                        Editar venda
+                      </Button>
+                      <Button
                         disabled={bloqueado || s.saldo <= 0}
                         onClick={() => {
                           setSelecionada(r);
+                          setEditando(null);
                           setQuitar(false);
                           setNovo(false);
                           setValor("");
@@ -596,6 +625,7 @@ export function ReceitasEncargosFinanceiros({
                         disabled={bloqueado || s.saldo <= 0}
                         onClick={() => {
                           setSelecionada(r);
+                          setEditando(null);
                           setQuitar(true);
                           setNovo(false);
                           setHistorico("Quitação do saldo restante");
@@ -696,9 +726,21 @@ export function ReceitasEncargosFinanceiros({
                     {e.vencimento} · {e.pago_em ? `Pago em ${e.pago_em}` : "pendente"}
                   </p>
                   <Button
+                    variant="outline"
+                    disabled={bloqueado}
+                    onClick={() => {
+                      setNovo(false);
+                      setPagandoEncargo("");
+                      setEditando({ tipo: "encargo", registro: e });
+                    }}
+                  >
+                    Editar encargo
+                  </Button>
+                  <Button
                     disabled={bloqueado || !!e.pago_em}
                     onClick={() => {
                       setPagandoEncargo(e.id);
+                      setEditando(null);
                       setPagoEm(hoje());
                       setNovo(false);
                     }}

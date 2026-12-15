@@ -92,8 +92,15 @@ export async function registrarMovimentoFinanceiro(
     _log: log as unknown as Json,
   });
   if (error) {
-    const falha = new Error(error.message) as Error & { rejeicaoConfirmada: boolean };
-    falha.rejeicaoConfirmada = /^(22|23|42|P0001)/.test(error.code ?? "");
+    const edicao = acao === "editar_venda" || acao === "editar_encargo";
+    const semSuporte =
+      edicao && (error.code === "PGRST202" || /operação inválida/i.test(error.message));
+    const falha = new Error(
+      semSuporte
+        ? "O servidor ainda não aceita edições. Confira a aplicação da migration 0063 com o administrador."
+        : error.message,
+    ) as Error & { rejeicaoConfirmada: boolean };
+    falha.rejeicaoConfirmada = semSuporte || /^(22|23|42|P0001)/.test(error.code ?? "");
     throw falha;
   }
   return data;

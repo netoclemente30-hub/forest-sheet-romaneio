@@ -35,6 +35,49 @@ describe("Recebimentos com servidor simulado", () => {
     mocks.cache.clear();
   });
 
+  it("encaminha edição com empresa, identificador idempotente e dados validados", async () => {
+    mocks.rpc.mockResolvedValue({ data: receita, error: null });
+    const dados = {
+      receita_id: receita,
+      cliente_nome: "Cliente",
+      cliente_documento: "",
+      carga: "Carga",
+      data: "2026-12-01",
+      valor_centavos: 8000,
+    };
+    await registrarMovimentoFinanceiro("empresa-A", "chave-estavel", "editar_venda", dados);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "financeiro_registrar",
+      expect.objectContaining({
+        _empresa: "empresa-A",
+        _operacao: "chave-estavel",
+        _acao: "editar_venda",
+        _dados: dados,
+      }),
+    );
+  });
+
+  it("informa quando o banco ainda não reconhece a edição", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "P0001", message: "Operação inválida" },
+    });
+    const dados = {
+      receita_id: receita,
+      cliente_nome: "Cliente",
+      cliente_documento: "",
+      carga: "Carga",
+      data: "2026-12-01",
+      valor_centavos: 8000,
+    };
+    await expect(
+      registrarMovimentoFinanceiro("empresa-A", "chave", "editar_venda", dados),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("migration 0063"),
+      rejeicaoConfirmada: true,
+    });
+  });
+
   it("reenvia a mesma chave e conteúdo sem criar segunda operação no modelo simulado", async () => {
     const salvos = new Map<string, unknown>();
     mocks.rpc.mockImplementation(async (_nome, args) => {
