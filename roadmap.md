@@ -103,3 +103,8 @@
 - [x] Ajustar PDF para df1/df2/df3/df4 e incluir cliente, CPF/CNPJ e endereço; nove testes passaram, PDF baixado e conferido com sessão autenticada e dados fictícios interceptados, sem gravação remota nem publicação.
 - [x] Mostrar as quatro medidas físicas lançadas no romaneio e no PDF, no lugar das medidas comerciais.
 - [x] Editar dados e toras de romaneios antes do recebimento, com auditoria, fila offline e isolamento por empresa; migração 0046, 563 testes, PDF real e fluxo celular/desktop conferidos sem gravação real.
+
+## Financeiro — 13º, Férias e Acerto
+- [x] Migration 0059 aplicada com provisões, RLS restritiva, idempotência e auditoria transacional.
+- [x] Cálculos CLT, saldos por colaborador, histórico anterior e recibos integrados, com conferência obrigatória pelo contador.
+- [x] 56 testes financeiros passaram, build:dev passou e diff sem erros. Fluxos de férias/abono/acerto/histórico/recibo exercitados no navegador com respostas fictícias e sem escrita remota; aviso preexistente de chave duplicada em AppShell limita a verificação sem alertas. Não publicado.

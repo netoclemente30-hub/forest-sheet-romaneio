@@ -407,6 +407,27 @@
       "when": 1797292990535,
       "tag": "0057_folha_pagamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797321182467,
+      "tag": "0058_recarregar_schema_presencas_folha",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797340313948,
+      "tag": "0059_provisoes_pagamentos",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797344441103,
+      "tag": "0060_restringir_leitura_provisoes",
+      "breakpoints": true
     }
   ]
 }
