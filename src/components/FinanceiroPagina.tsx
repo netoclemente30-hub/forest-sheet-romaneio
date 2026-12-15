@@ -1,6 +1,8 @@
 import { comCache } from "@/lib/offline/cache";
 import { redeDisponivel } from "@/lib/offline/conexao";
 import { PagamentosFolha } from "@/components/PagamentosFolha";
+import { ProvisoesFinanceiras } from "@/components/ProvisoesFinanceiras";
+import { colaboradoresProvisao } from "@/lib/provisoes-dados";
 import { fechamentoDuplicado } from "@/lib/duplicidade-fechamento";
 import { estimarEncargosFolha, type VinculoFolha } from "@/lib/estimativa-folha";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -99,7 +101,7 @@ export function FinanceiroPagina() {
   const [avisoFinanceiro, setAvisoFinanceiro] = useState("");
 
   const [subabaAtiva, setSubabaAtiva] = useState<
-    "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal"
+    "funcionarios" | "manejos" | "insumos" | "despesas" | "exploracao" | "relatorio_mensal" | "provisoes"
   >("funcionarios");
 
   // Filtros
@@ -856,7 +858,7 @@ export function FinanceiroPagina() {
           />
           <Button
             onClick={abrirNovo}
-            disabled={somenteLeitura && subabaAtiva !== "despesas"}
+            disabled={subabaAtiva === "provisoes" || (somenteLeitura && subabaAtiva !== "despesas")}
             className="bg-green-600 hover:bg-green-700 text-white font-semibold"
           >
             <Plus className="size-4 mr-1.5" />{" "}
@@ -874,6 +876,7 @@ export function FinanceiroPagina() {
           { key: "despesas", label: "Despesas", icon: Receipt },
           { key: "exploracao", label: "Exploração", icon: Truck },
           { key: "relatorio_mensal", label: "Relatório Mensal", icon: FileText },
+          { key: "provisoes", label: "13º, Férias e Acerto", icon: CalendarCheck },
         ].map((tab) => {
           const Icon = tab.icon;
           const ativo = subabaAtiva === tab.key;
@@ -894,6 +897,16 @@ export function FinanceiroPagina() {
         })}
       </div>
 
+      {subabaAtiva === "provisoes" ? (
+        <ProvisoesFinanceiras
+          key={`${empresa}:${session?.user.id}`}
+          empresa={empresa ?? ""}
+          usuario={session?.user.id ?? ""}
+          colaboradores={colaboradoresProvisao(lancamentos, empresa ?? "")}
+          somenteConsulta={somenteLeitura}
+          dadosFinanceirosDisponiveis={!loading && !avisoFinanceiro}
+        />
+      ) : <>
       {/* Filtros secundários */}
       <div className="bg-card border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap flex-1">
@@ -1910,6 +1923,7 @@ export function FinanceiroPagina() {
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }
