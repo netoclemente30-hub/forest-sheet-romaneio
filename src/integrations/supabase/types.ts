@@ -664,6 +664,60 @@ export type Database = {
           },
         ]
       }
+      folha_pagamentos: {
+        Row: {
+          colaborador_id: string
+          competencia: string
+          criado_em: string
+          criado_por: string
+          data_pagamento: string
+          empresa_id: string
+          fechamento_id: string
+          forma: string
+          observacao: string
+          operacao_id: string
+          tipo: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          colaborador_id: string
+          competencia: string
+          criado_em?: string
+          criado_por: string
+          data_pagamento: string
+          empresa_id: string
+          fechamento_id: string
+          forma: string
+          observacao?: string
+          operacao_id: string
+          tipo: string
+          valor: number
+        }
+        Update: {
+          colaborador_id?: string
+          competencia?: string
+          criado_em?: string
+          criado_por?: string
+          data_pagamento?: string
+          empresa_id?: string
+          fechamento_id?: string
+          forma?: string
+          observacao?: string
+          operacao_id?: string
+          tipo?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "folha_pagamentos_fechamento_id_fkey"
+            columns: ["fechamento_id"]
+            isOneToOne: false
+            referencedRelation: "financeiro_lancamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       funcoes_funcionarios: {
         Row: {
           atualizado_em: string
@@ -904,6 +958,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      presencas_diarias: {
+        Row: {
+          colaborador_id: string | null
+          criado_em: string
+          data: string
+          empresa_id: string
+          funcionario: string
+          id: string
+          justificativa: string | null
+          registrado_por: string
+          status: string
+          turno: string
+        }
+        ComputedFields: never
+        Insert: {
+          colaborador_id?: string | null
+          criado_em?: string
+          data: string
+          empresa_id?: string
+          funcionario: string
+          id: string
+          justificativa?: string | null
+          registrado_por?: string
+          status: string
+          turno: string
+        }
+        Update: {
+          colaborador_id?: string | null
+          criado_em?: string
+          data?: string
+          empresa_id?: string
+          funcionario?: string
+          id?: string
+          justificativa?: string | null
+          registrado_por?: string
+          status?: string
+          turno?: string
+        }
+        Relationships: []
       }
       rastros_gps: {
         Row: {
@@ -1632,6 +1726,11 @@ export type Database = {
         Args: { _acao: string; _empresa: string }
         Returns: boolean
       }
+      pode_operar_cadastro_arvore: {
+        Args: { _empresa: string }
+        Returns: boolean
+      }
+      pode_registrar_presenca: { Args: { _empresa: string }; Returns: boolean }
       publicar_rastreabilidade_serrada: {
         Args: { _empresa: string; _id: string; _tipo: string }
         Returns: string
@@ -1678,6 +1777,21 @@ export type Database = {
           _log: Json
           _operacao: string
           _tipo: string
+        }
+        Returns: string
+      }
+      registrar_pagamento_folha: {
+        Args: {
+          _colaborador: string
+          _competencia: string
+          _data_pagamento: string
+          _empresa: string
+          _fechamento: string
+          _forma: string
+          _observacao: string
+          _operacao: string
+          _tipo: string
+          _valor: number
         }
         Returns: string
       }

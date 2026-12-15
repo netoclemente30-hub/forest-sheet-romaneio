@@ -107,6 +107,7 @@ BEGIN
   inicio_ano := date_trunc('year', _data::timestamp)::date;
   IF EXISTS (SELECT 1 FROM public.presencas_diarias pd
     WHERE pd.empresa_id = _empresa AND pd.colaborador_id IS NULL
+      AND pd.status = 'falta_dia_todo'
       AND pd.data BETWEEN GREATEST(admissao,inicio_ano) AND _data) THEN
     RAISE EXCEPTION 'Há presenças sem identificação na empresa; confira antes de calcular';
   END IF;
@@ -184,3 +185,6 @@ $$;
 REVOKE ALL ON FUNCTION public.registrar_baixa_provisao(uuid,uuid,uuid,text,date,bigint,jsonb,jsonb) FROM PUBLIC, anon;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.registrar_baixa_provisao(uuid,uuid,uuid,text,date,bigint,jsonb,jsonb) TO authenticated;
+
+--> statement-breakpoint
+NOTIFY pgrst, 'reload schema';
