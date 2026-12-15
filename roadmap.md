@@ -108,3 +108,9 @@
 - [x] Migration 0059 aplicada com provisões, RLS restritiva, idempotência e auditoria transacional.
 - [x] Cálculos CLT, saldos por colaborador, histórico anterior e recibos integrados, com conferência obrigatória pelo contador.
 - [x] 56 testes financeiros passaram, build:dev passou e diff sem erros. Fluxos de férias/abono/acerto/histórico/recibo exercitados no navegador com respostas fictícias e sem escrita remota; aviso preexistente de chave duplicada em AppShell limita a verificação sem alertas. Não publicado.
+
+## Financeiro — Receitas e Impostos/encargos
+- [ ] Aplicar alteração aditiva sequencial com RLS, centavos, auditoria, bloqueios e idempotência.
+- [ ] Adicionar abas, recebimentos parciais/quitação e obrigações manuais com aviso de internet.
+- [ ] Integrar totais e exportações PDF/Excel no relatório mensal.
+- [ ] Testar regras, isolamento, reenvio e concorrência; conferir navegador, tipos, lint e build; salvar commit sem publicar.

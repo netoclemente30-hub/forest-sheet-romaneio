@@ -1,0 +1,1 @@
+CREATE INDEX financeiro_recebimentos_empresa_receita ON public.financeiro_recebimentos(empresa_id,receita_id);

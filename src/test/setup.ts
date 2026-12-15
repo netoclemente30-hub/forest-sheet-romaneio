@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import "../../scripts/test-network-guard.cjs";
 
 Object.defineProperty(window, "scrollTo", {
   writable: true,

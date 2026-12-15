@@ -43,6 +43,8 @@ jobs:
               print(f"SQL sintaticamente válido (não aplicado): {arquivo}")
           PY
       - name: Testes automatizados
+        env:
+          TEST_INTEGRATION_LOCAL: "0"
         run: bun run test
       - name: Análise estática (sem bloqueio por estilo legado)
         run: |

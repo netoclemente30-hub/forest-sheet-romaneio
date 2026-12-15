@@ -11,8 +11,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node scripts/test-offline.cjs run",
+    "test:watch": "node scripts/test-offline.cjs",
     "build:android": "node build-android.mjs"
   },
   "overrides": {
