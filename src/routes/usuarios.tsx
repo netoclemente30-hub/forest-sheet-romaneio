@@ -1,10 +1,25 @@
+import { mensagemErroFuncoes } from "@/lib/status-funcoes";
 import { TelaServidorWeb } from "@/components/TelaServidorWeb";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { listarUsuarios, criarUsuario, alterarSenhaUsuario, definirAdmin, removerUsuario, listarEmpresas, criarEmpresa, definirEmpresa, definirStatusEmpresa, definirCnpjEmpresa, excluirEmpresa, definirFuncao, statusFuncoes } from "@/lib/usuarios.functions";
+import {
+  listarUsuarios,
+  criarUsuario,
+  alterarSenhaUsuario,
+  definirAdmin,
+  removerUsuario,
+  listarEmpresas,
+  criarEmpresa,
+  definirEmpresa,
+  definirStatusEmpresa,
+  definirCnpjEmpresa,
+  excluirEmpresa,
+  definirFuncao,
+  statusFuncoes,
+} from "@/lib/usuarios.functions";
 import { FUNCOES, funcaoValida, nomePapel, type FuncaoFuncionario } from "@/lib/funcoes";
 import { invalidarEmpresas } from "@/lib/empresas-consulta";
 import { formatarCnpj, LIMITE_DEMONSTRACAO, type StatusEmpresa } from "@/lib/cnpj";
@@ -25,11 +40,22 @@ export const Route = createFileRoute("/usuarios")({
       { property: "og:description", content: "Gerencie empresas e quem tem acesso ao aplicativo." },
     ],
   }),
-  component: () => <TelaServidorWeb titulo="Administração de usuários"><UsuariosPage /></TelaServidorWeb>,
+  component: () => (
+    <TelaServidorWeb titulo="Administração de usuários">
+      <UsuariosPage />
+    </TelaServidorWeb>
+  ),
 });
 
 function UsuariosPage() {
-  const { session, isAdmin, isSuperAdmin, empresaId: minhaEmpresaId, loading: loadingSessao, permissoesCarregando } = useAuth();
+  const {
+    session,
+    isAdmin,
+    isSuperAdmin,
+    empresaId: minhaEmpresaId,
+    loading: loadingSessao,
+    permissoesCarregando,
+  } = useAuth();
   const loading = loadingSessao || permissoesCarregando;
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -47,7 +73,7 @@ function UsuariosPage() {
     enabled: isAdmin || isSuperAdmin,
   });
   const situacaoFuncoes = useQuery({
-    queryKey: ["situacao-funcoes"],
+    queryKey: ["situacao-funcoes", session?.user.id, minhaEmpresaId],
     queryFn: () => statusFuncoes(),
     enabled: isAdmin || isSuperAdmin,
   });
@@ -66,13 +92,20 @@ function UsuariosPage() {
   }
 
   const souSuperAdmin = isSuperAdmin;
-  const listaUsuarios = (usuarios.data ?? []).filter((u) => souSuperAdmin || u.empresaId === minhaEmpresaId);
-  const listaEmpresas = souSuperAdmin ? (empresas.data ?? []) : (empresas.data ?? []).filter((e) => e.id === minhaEmpresaId);
+  const listaUsuarios = (usuarios.data ?? []).filter(
+    (u) => souSuperAdmin || u.empresaId === minhaEmpresaId,
+  );
+  const listaEmpresas = souSuperAdmin
+    ? (empresas.data ?? [])
+    : (empresas.data ?? []).filter((e) => e.id === minhaEmpresaId);
 
   async function criar(e: React.FormEvent) {
     e.preventDefault();
     const emp = empresaId || listaEmpresas[0]?.id || "";
-    if (!emp) { toast.error("Escolha a empresa do novo acesso"); return; }
+    if (!emp) {
+      toast.error("Escolha a empresa do novo acesso");
+      return;
+    }
     setBusy(true);
     try {
       await criarUsuario({ data: { email, password: senha, empresaId: emp, funcao: funcaoNova } });
@@ -171,25 +204,42 @@ function UsuariosPage() {
     <div className="space-y-4">
       <h1 className="text-3xl font-bold uppercase">Usuários</h1>
       <p className="text-sm text-muted-foreground">
-        Cadastre um acesso individual por funcionário e defina o cargo. Cada funcionário terá acesso somente às áreas de trabalho permitidas na sua empresa.
+        Cadastre um acesso individual por funcionário e defina o cargo. Cada funcionário terá acesso
+        somente às áreas de trabalho permitidas na sua empresa.
       </p>
 
       {souSuperAdmin && pendentes.length > 0 && (
-        <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
-          <p className="font-semibold">{pendentes.length === 1 ? "1 novo cadastro aguardando liberação" : `${pendentes.length} novos cadastros aguardando liberação`}</p>
-          <p className="text-muted-foreground">Escolha "Demonstração" para liberar {LIMITE_DEMONSTRACAO} toras ou "Ativa" para o acesso completo.</p>
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <p className="font-semibold">
+            {pendentes.length === 1
+              ? "1 novo cadastro aguardando liberação"
+              : `${pendentes.length} novos cadastros aguardando liberação`}
+          </p>
+          <p className="text-muted-foreground">
+            Escolha "Demonstração" para liberar {LIMITE_DEMONSTRACAO} toras ou "Ativa" para o acesso
+            completo.
+          </p>
         </div>
       )}
 
       {souSuperAdmin && (
         <div className="bg-card border rounded-xl divide-y">
-          <div className="p-3 font-semibold text-sm flex items-center gap-2"><Building2 className="size-4" /> Empresas</div>
+          <div className="p-3 font-semibold text-sm flex items-center gap-2">
+            <Building2 className="size-4" /> Empresas
+          </div>
           {(empresas.data ?? []).map((e) => (
-            <div key={e.id} className={`p-3 flex flex-wrap items-center gap-2 ${e.status === "pendente" ? "bg-destructive/5" : ""}`}>
+            <div
+              key={e.id}
+              className={`p-3 flex flex-wrap items-center gap-2 ${e.status === "pendente" ? "bg-destructive/5" : ""}`}
+            >
               <div className="min-w-0 flex-1">
                 <div className="font-medium truncate">{e.nome}</div>
                 <div className="text-xs text-muted-foreground">
-                  {e.cnpj ? `CNPJ ${formatarCnpj(e.cnpj)} · ` : ""}{e.toras} toras{e.status === "demonstracao" ? ` de ${LIMITE_DEMONSTRACAO}` : ""}
+                  {e.cnpj ? `CNPJ ${formatarCnpj(e.cnpj)} · ` : ""}
+                  {e.toras} toras{e.status === "demonstracao" ? ` de ${LIMITE_DEMONSTRACAO}` : ""}
                 </div>
               </div>
               <select
@@ -204,19 +254,52 @@ function UsuariosPage() {
                 <option value="inativa">Inativa</option>
               </select>
               {souSuperAdmin && (
-                <Button type="button" size="sm" variant="outline" onClick={async () => {
-                  const cnpj = window.prompt(`CNPJ de ${e.nome}`, e.cnpj ? formatarCnpj(e.cnpj) : "");
-                  if (cnpj === null) return;
-                  const ie = window.prompt(`Inscrição estadual de ${e.nome}`, "") ?? "";
-                  try { await definirCnpjEmpresa({ data: { empresaId: e.id, cnpj, ie } }); toast.success("CNPJ salvo."); await qc.invalidateQueries(); }
-                  catch (err) { toast.error(err instanceof Error ? err.message : "Falha ao salvar CNPJ"); }
-                }}>CNPJ</Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const cnpj = window.prompt(
+                      `CNPJ de ${e.nome}`,
+                      e.cnpj ? formatarCnpj(e.cnpj) : "",
+                    );
+                    if (cnpj === null) return;
+                    const ie = window.prompt(`Inscrição estadual de ${e.nome}`, "") ?? "";
+                    try {
+                      await definirCnpjEmpresa({ data: { empresaId: e.id, cnpj, ie } });
+                      toast.success("CNPJ salvo.");
+                      await qc.invalidateQueries();
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "Falha ao salvar CNPJ");
+                    }
+                  }}
+                >
+                  CNPJ
+                </Button>
               )}
-              <Button type="button" size="icon" variant="ghost" aria-label={`Excluir empresa ${e.nome}`} onClick={async () => {
-                if (!confirm(`Excluir a empresa ${e.nome}? Os acessos dela ficam sem empresa. Isso não pode ser desfeito.`)) return;
-                try { await excluirEmpresa({ data: { empresaId: e.id } }); toast.success("Empresa excluída."); await qc.invalidateQueries(); }
-                catch (err) { toast.error(err instanceof Error ? err.message : "Falha ao excluir empresa"); }
-              }}><Trash2 className="size-4" /></Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={`Excluir empresa ${e.nome}`}
+                onClick={async () => {
+                  if (
+                    !confirm(
+                      `Excluir a empresa ${e.nome}? Os acessos dela ficam sem empresa. Isso não pode ser desfeito.`,
+                    )
+                  )
+                    return;
+                  try {
+                    await excluirEmpresa({ data: { empresaId: e.id } });
+                    toast.success("Empresa excluída.");
+                    await qc.invalidateQueries();
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Falha ao excluir empresa");
+                  }
+                }}
+              >
+                <Trash2 className="size-4" />
+              </Button>
             </div>
           ))}
         </div>
@@ -235,15 +318,24 @@ function UsuariosPage() {
               required
               className="h-11"
             />
-            <Button type="submit" className="h-11 shrink-0" disabled={busy}>Criar</Button>
+            <Button type="submit" className="h-11 shrink-0" disabled={busy}>
+              Criar
+            </Button>
           </div>
         </form>
       )}
 
-      {!habilitadas && (
+      {situacaoFuncoes.data?.habilitadas === false && (
         <p role="alert" className="rounded-xl border p-3 text-sm">
-          Cadastro de funções em preparação. A estrutura de permissões precisa ser habilitada no banco pela Lovable
-          antes que funcionários possam ser cadastrados ou receber cargos. Nenhum funcionário existente foi alterado.
+          Cadastro de funções em preparação. A estrutura de permissões precisa ser habilitada no
+          banco pela Lovable antes que funcionários possam ser cadastrados ou receber cargos. Nenhum
+          funcionário existente foi alterado.
+        </p>
+      )}
+
+      {situacaoFuncoes.isError && (
+        <p role="alert" className="rounded-xl border border-destructive p-3 text-sm">
+          Não foi possível verificar as funções: {mensagemErroFuncoes(situacaoFuncoes.error)}
         </p>
       )}
 
@@ -257,27 +349,52 @@ function UsuariosPage() {
             aria-label="Empresa do novo acesso"
           >
             {listaEmpresas.map((e) => (
-              <option key={e.id} value={e.id}>{e.nome}</option>
+              <option key={e.id} value={e.id}>
+                {e.nome}
+              </option>
             ))}
           </select>
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Função do funcionário</Label>
-          <select value={funcaoNova} onChange={(ev) => {
-            if (funcaoValida(ev.target.value)) setFuncaoNova(ev.target.value);
-          }} className="w-full h-11 rounded-md border bg-background px-3 text-sm"
-            aria-label="Função do novo funcionário">
-            {FUNCOES.map((f) => <option key={f.valor} value={f.valor}>{f.nome}</option>)}
+          <select
+            value={funcaoNova}
+            onChange={(ev) => {
+              if (funcaoValida(ev.target.value)) setFuncaoNova(ev.target.value);
+            }}
+            className="w-full h-11 rounded-md border bg-background px-3 text-sm"
+            aria-label="Função do novo funcionário"
+          >
+            {FUNCOES.map((f) => (
+              <option key={f.valor} value={f.valor}>
+                {f.nome}
+              </option>
+            ))}
           </select>
-          <p className="text-xs text-muted-foreground">{FUNCOES.find((f) => f.valor === funcaoNova)?.descricao}</p>
+          <p className="text-xs text-muted-foreground">
+            {FUNCOES.find((f) => f.valor === funcaoNova)?.descricao}
+          </p>
         </div>
         <div className="space-y-1">
           <Label className="text-xs">E-mail</Label>
-          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
+          <Input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="h-11"
+          />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Senha (criada por você)</Label>
-          <Input type="password" required minLength={6} value={senha} onChange={(e) => setSenha(e.target.value)} className="h-11" />
+          <Input
+            type="password"
+            required
+            minLength={6}
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            className="h-11"
+          />
         </div>
         <Button type="submit" className="w-full h-11" disabled={busy || !habilitadas}>
           <UserPlus /> Criar acesso
@@ -302,8 +419,15 @@ function UsuariosPage() {
                     </span>
                   )}
                   {!u.super && (
-                    <span className={`inline-flex items-center gap-1 ${u.admin ? "text-primary font-semibold" : "text-muted-foreground"}`}>
-                      {u.admin && <ShieldCheck className="size-3" />} {u.admin ? "Admin da empresa" : (u.funcao ? nomePapel(u.funcao) : "Sem função atribuída")}
+                    <span
+                      className={`inline-flex items-center gap-1 ${u.admin ? "text-primary font-semibold" : "text-muted-foreground"}`}
+                    >
+                      {u.admin && <ShieldCheck className="size-3" />}{" "}
+                      {u.admin
+                        ? "Admin da empresa"
+                        : u.funcao
+                          ? nomePapel(u.funcao)
+                          : "Sem função atribuída"}
                     </span>
                   )}
                 </div>
@@ -315,7 +439,9 @@ function UsuariosPage() {
                       <select
                         aria-label={`Função de ${u.email}`}
                         value={u.admin ? "admin" : "funcionario"}
-                        onChange={(ev) => (ev.target.value === "admin") !== u.admin && toggleAdmin(u.id, u.admin)}
+                        onChange={(ev) =>
+                          (ev.target.value === "admin") !== u.admin && toggleAdmin(u.id, u.admin)
+                        }
                         className="h-9 rounded-md border bg-background px-2 text-sm"
                       >
                         <option value="funcionario">Funcionário</option>
@@ -331,10 +457,19 @@ function UsuariosPage() {
                         onChange={(ev) => void trocarFuncao(u.id, ev.target.value)}
                       >
                         {!u.funcao && <option value="">Sem função</option>}
-                        {FUNCOES.map((f) => <option key={f.valor} value={f.valor}>{f.nome}</option>)}
+                        {FUNCOES.map((f) => (
+                          <option key={f.valor} value={f.valor}>
+                            {f.nome}
+                          </option>
+                        ))}
                       </select>
                     )}
-                    <Button size="icon" variant="ghost" aria-label="Remover usuário" onClick={() => remover(u.id, u.email)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Remover usuário"
+                      onClick={() => remover(u.id, u.email)}
+                    >
                       <Trash2 className="size-4" />
                     </Button>
                   </>
@@ -350,7 +485,9 @@ function UsuariosPage() {
               >
                 {!u.empresaId && <option value="">Sem empresa</option>}
                 {listaEmpresas.map((e) => (
-                  <option key={e.id} value={e.id}>{e.nome}</option>
+                  <option key={e.id} value={e.id}>
+                    {e.nome}
+                  </option>
                 ))}
               </select>
             )}
@@ -363,13 +500,21 @@ function UsuariosPage() {
                 onChange={(e) => setNovaSenha((s) => ({ ...s, [u.id]: e.target.value }))}
                 className="h-10"
               />
-              <Button size="sm" variant="secondary" className="h-10" disabled={busy || (novaSenha[u.id] ?? "").length < 6} onClick={() => trocarSenha(u.id)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-10"
+                disabled={busy || (novaSenha[u.id] ?? "").length < 6}
+                onClick={() => trocarSenha(u.id)}
+              >
                 <KeyRound /> Trocar
               </Button>
             </div>
           </div>
         ))}
-        {usuarios.data && !listaUsuarios.length && <div className="p-4 text-sm text-muted-foreground">Nenhum usuário encontrado.</div>}
+        {usuarios.data && !listaUsuarios.length && (
+          <div className="p-4 text-sm text-muted-foreground">Nenhum usuário encontrado.</div>
+        )}
       </div>
     </div>
   );

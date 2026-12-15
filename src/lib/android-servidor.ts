@@ -31,3 +31,18 @@ export function urlServidorAndroid(input: string): string {
     throw new Error("Destino da função de servidor inválido.");
   return `${ORIGEM_SERVIDOR}${url.pathname}${url.search}`;
 }
+
+/** Preserva o status HTTP para que falhas de sessão não pareçam schema ausente. */
+export async function fetchServidorAndroid(input: string, init?: RequestInit): Promise<Response> {
+  if (!navigator.onLine) throw new Error("Sem conexão com o servidor.");
+  let resposta: Response;
+  try {
+    resposta = await fetch(urlServidorAndroid(input), init);
+  } catch (erro) {
+    const detalhe = erro instanceof Error ? erro.message : "falha desconhecida";
+    throw new Error(`Falha de rede ou CORS: ${detalhe}`);
+  }
+  if (resposta.status === 401 || resposta.status === 403)
+    throw new Error(`HTTP ${resposta.status}: acesso ao servidor negado.`);
+  return resposta;
+}
