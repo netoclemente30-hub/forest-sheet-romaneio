@@ -1,14 +1,25 @@
-import { Capacitor } from "@capacitor/core";
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+/** A navegação permanece acessível; operações remotas exigem conexão. */
 export function TelaServidorWeb({ children, titulo }: { children: ReactNode; titulo: string }) {
-  if (!Capacitor.isNativePlatform() && import.meta.env.MODE !== "android") return children;
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  useEffect(() => {
+    const atualizar = () => setOnline(navigator.onLine);
+    window.addEventListener("online", atualizar);
+    window.addEventListener("offline", atualizar);
+    return () => {
+      window.removeEventListener("online", atualizar);
+      window.removeEventListener("offline", atualizar);
+    };
+  }, []);
   return (
-    <section className="space-y-3 rounded-lg border bg-card p-4">
-      <h1 className="font-semibold">{titulo}</h1>
-      <p className="text-sm">Abra a versão web do Gestor Florestal para usar esta função.</p>
-      <Link to="/" className="text-sm underline">Voltar ao início</Link>
-    </section>
+    <>
+      {!online && (
+        <p role="status" className="rounded border border-amber-500 p-3 text-sm">
+          {titulo}: Sem conexão com o servidor.
+        </p>
+      )}
+      {children}
+    </>
   );
 }

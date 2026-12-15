@@ -1,3 +1,4 @@
+import { origemAndroidPermitida } from "./lib/android-servidor";
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
@@ -47,9 +48,28 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const android = origemAndroidPermitida(request);
+      const cors = (response: Response) => {
+        if (!android) return response;
+        const headers = new Headers(response.headers);
+        headers.set("Access-Control-Allow-Origin", request.headers.get("origin")!);
+        headers.append("Vary", "Origin");
+        headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        headers.set(
+          "Access-Control-Allow-Headers",
+          "authorization, content-type, accept, x-tsr-serverfn",
+        );
+        headers.set("Access-Control-Expose-Headers", "x-tss-raw, x-tss-serialized");
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+      };
+      if (android && request.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return cors(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
