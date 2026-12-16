@@ -449,6 +449,13 @@
       "when": 1797371000000,
       "tag": "0063_edicao_financeiro",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797380070436,
+      "tag": "0064_aplicar_0063_e_recarregar_schema",
+      "breakpoints": true
     }
   ]
 }
