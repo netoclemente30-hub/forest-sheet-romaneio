@@ -1,0 +1,33 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Gestor Florestal",
+        "subtitle": "Controle de toras no pátio",
+        "description": "Tenha o controle das toras do seu pátio na palma da mão.\n\nO Gestor Florestal mostra uma lista clara das toras, para você saber o que está armazenado e de onde cada peça veio.\n\nAbra o detalhe de qualquer tora para consultar suas informações. Se ela já saiu do pátio, o app avisa na hora, evitando confusão no inventário.\n\nFiltre por origem e veja rapidamente quais toras pertencem a cada uma, com mensagens claras quando não houver nenhuma.\n\nFeito para quem trabalha com madeira e precisa de organização simples no dia a dia.",
+        "keywords": [
+          "madeira",
+          "inventário",
+          "estoque",
+          "origem",
+          "serraria",
+          "lenha",
+          "manejo",
+          "rastreio",
+          "tronco"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "Gestor Florestal",
+        "shortDescription": "Controle as toras do seu pátio de madeira e consulte a origem de cada uma.",
+        "fullDescription": "Gestor Florestal ajuda você a organizar as toras armazenadas no pátio, com uma lista simples e fácil de consultar.\n\nVeja as toras cadastradas e acompanhe o inventário de madeira sem papel e sem planilhas complicadas. Cada item tem uma tela de detalhes, onde você confere as informações da peça.\n\nO aplicativo também permite consultar as toras por origem. Quando uma origem não tem nenhuma tora, ele informa isso com clareza, para você não ficar em dúvida sobre o estoque.\n\nSe uma tora já não está mais no pátio, você é avisado ao abrir o registro. Assim, a equipe trabalha sempre com dados atualizados e evita erros na hora de localizar a madeira.\n\nIdeal para serrarias, produtores e equipes de manejo que precisam de rastreio e controle de estoque de forma prática, direto no celular.\n\nBaixe e comece a organizar o seu pátio hoje mesmo."
+      }
+    }
+  }
+}
