@@ -65,3 +65,5 @@ use the editor.
 
 - Provisions calculations live in `src/lib/provisoes.ts`, use integer cents and civil UTC dates, and never extrapolate the known INSS table. Why: one tested path must power balances and detailed receipts.
 - Provisions are company-scoped immutable payments recorded through the security-invoker `registrar_provisao_pagamento` RPC with stable operation keys and transactional audit; only confirmed rows abate balances. Why: prevent cross-company writes, uncertain-response duplicates and unaudited payments.
+
+- The iPhone/Android app lives in `expo/` (Expo Router + NativeWind) and shares the web app's Lovable Cloud accounts and company data; phone code reads/writes only through typed operations under `src/routes/api/public/` (never direct table access), and shared rules such as Smalian volume are mirrored in `expo/lib` with tests. Why: installed builds outlive schema changes and company isolation must stay enforced by the server.

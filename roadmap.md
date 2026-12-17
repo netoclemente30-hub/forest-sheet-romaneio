@@ -114,3 +114,9 @@
 - [ ] Adicionar abas, recebimentos parciais/quitação e obrigações manuais com aviso de internet.
 - [ ] Integrar totais e exportações PDF/Excel no relatório mensal.
 - [ ] Testar regras, isolamento, reenvio e concorrência; conferir navegador, tipos, lint e build; salvar commit sem publicar.
+
+## App para iPhone (pasta expo/) — 17/12/2026
+- [x] Base do app criada com a identidade do Gestor Florestal: tela Pátio (totais, volume por espécie, filtro Manejo/Serraria, toras por AUTEX) e ficha da tora, com toras de exemplo; cubagem Smalian igual à do sistema, 4 testes passaram. Conferido só na prévia do app (Quick view), não em iPhone.
+- [ ] Acesso com as mesmas contas/empresas e dados reais do sistema — a ligação segura com o Lovable Cloud fica disponível na próxima mensagem; depois: rotas em src/routes/api/public, login e troca das toras de exemplo pelos dados da empresa.
+- [ ] Lançamento de toras, romaneio, mapa/GPS, leitura de QR e uso sem sinal no iPhone — depois do acesso.
+- [ ] Publicação na App Store — exige conta paga de desenvolvedor Apple do Neto.
