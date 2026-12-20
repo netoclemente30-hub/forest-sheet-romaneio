@@ -95,7 +95,7 @@ interface LancamentoFinanceiro {
 
 export function FinanceiroPagina() {
   const { session, empresaId, isSuperAdmin, papel } = useAuth();
-  const somenteLeitura = papel === "gerente_escritorio";
+  const somenteLeitura = false;
   const empresa = empresaDaOperacao(isSuperAdmin, empresaId, getEmpresaAtiva());
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
   const [loading, setLoading] = useState(true);

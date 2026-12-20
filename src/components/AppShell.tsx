@@ -46,7 +46,7 @@ const navBase = (papel: Papel) => {
   const financeiro = { to: "/financeiro" as const, label: "Financeiro", icon: DollarSign };
   const presenca = { to: "/presenca" as const, label: "Presença", icon: ClipboardCheck };
   if (papel === "superadmin" || papel === "admin_empresa")
-    return [...nav, financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, registros, { to: "/usuarios" as const, label: "Usuários", icon: Users }];
+    return [...nav, financeiro, { to: "/fiscal" as const, label: "Fiscal", icon: ClipboardList }, presenca, registros, { to: "/usuarios" as const, label: "Usuários", icon: Users }];
   if (papel === "cortador" || papel === "tratorista") return [mapa];
   if (papel === "romaneador") return [{ to: "/base" as const, label: "Manejo", icon: TreePine }, toras, patios, carga, mapa];
   if (papel === "motorista") return [carga, { to: "/historico" as const, label: "Cargas", icon: Truck }];
