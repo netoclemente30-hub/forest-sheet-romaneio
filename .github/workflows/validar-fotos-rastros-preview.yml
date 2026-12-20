@@ -1,0 +1,21 @@
+name: Validar fotos e rastros na prévia
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/foto-marcada.ts"
+      - "src/lib/exportacao-fotos*"
+      - "src/lib/rotulos-rastro*"
+      - ".github/workflows/validar-fotos-rastros-preview.yml"
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test src/lib/exportacao-fotos.test.ts src/lib/rotulos-rastro.test.ts src/lib/campo-local.test.ts
+      - run: bun run build
+      - run: bunx tsc --noEmit --pretty false

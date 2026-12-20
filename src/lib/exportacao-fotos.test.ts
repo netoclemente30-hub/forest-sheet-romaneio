@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto";
 import { unzipSync, strFromU8 } from "fflate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("./foto-marcada", () => ({ criarFotoMarcada: vi.fn(async () => new Blob(["marcada"], { type: "image/jpeg" })) }));
 import type { FotoGeorreferenciada } from "./campo-local";
 import type { PontoRastro } from "./exploracao";
 import { gerarKmzComFotos, gerarZipFotosExif, incluirExifGps } from "./exportacao-fotos";
+import { criarFotoMarcada } from "./foto-marcada";
 
 const foto: FotoGeorreferenciada = {
   id: "f1", empresaId: "empresa-1", autex: "A-1", rastroId: "r1", blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]),
@@ -27,7 +29,13 @@ describe("exportação geográfica de fotografias", () => {
     expect(kml).toContain("-63.6456,-8.67868,0");
     expect(kml).toContain("<LineString>");
     expect(kml).not.toMatch(/gx:Track|<TimeStamp|<when>/);
-    expect(zip["files/foto_001_campo.jpg"]).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+    expect(strFromU8(zip["files/foto_001.jpg"]!)).toBe("marcada");
+    expect([...await bytes(foto.blob)]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+  });
+  it("não exporta foto antiga sem tarja quando a marcação falha", async () => {
+    vi.mocked(criarFotoMarcada).mockRejectedValueOnce(new Error("Falha ao marcar"));
+    await expect(gerarKmzComFotos(rota, [foto], "Manejo")).rejects.toThrow("Falha ao marcar");
+    expect([...await bytes(foto.blob)]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
   });
   it("insere EXIF GPS na cópia JPEG e preserva o arquivo fonte", () => {
     const origem = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
