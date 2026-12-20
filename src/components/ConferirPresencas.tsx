@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
-import type { PresencaLocal, PresencaStatus } from "@/lib/campo-local";
+import {
+  listarHistoricoPresencaLocal,
+  type HistoricoPresencaLocal,
+  type PresencaLocal,
+  type PresencaStatus,
+} from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
 
 const labels: Record<PresencaStatus, string> = {
@@ -12,6 +17,17 @@ type Props = { registros: PresencaLocal[]; editar: (p: PresencaLocal) => void };
 
 /** Consulta os dados já carregados para a empresa ativa, inclusive offline. */
 export function ConferirPresencas({ registros, editar }: Props) {
+  const [historico, setHistorico] = useState<HistoricoPresencaLocal[] | null>(null);
+  const [erroHistorico, setErroHistorico] = useState("");
+  async function abrirHistorico(p: PresencaLocal) {
+    try {
+      setErroHistorico("");
+      setHistorico(await listarHistoricoPresencaLocal(p.empresaId, p.id));
+    } catch {
+      setHistorico(null);
+      setErroHistorico("Não foi possível consultar o histórico deste aparelho.");
+    }
+  }
   const [inicio, setInicio] = useState("");
   const [fim, setFim] = useState("");
   const [nome, setNome] = useState("");
@@ -129,6 +145,29 @@ export function ConferirPresencas({ registros, editar }: Props) {
         Limpar filtros
       </Button>
       <p className="text-sm">{filtrados.length} apontamento(s)</p>
+      {erroHistorico && <p role="alert">{erroHistorico}</p>}
+      {historico && (
+        <div className="rounded border p-3 text-sm">
+          <p className="font-medium">Histórico deste aparelho</p>
+          <p className="text-xs text-muted-foreground">
+            Não inclui alterações feitas em outros aparelhos e não substitui a auditoria do
+            servidor.
+          </p>
+          {historico.length === 0 ? (
+            <p>Nenhuma alteração local disponível.</p>
+          ) : (
+            historico.map((h) => (
+              <p key={h.id} className="break-all py-1">
+                {h.registradoEm} · {h.usuarioId} · {h.anterior ? labels[h.anterior.status] : "Novo"}{" "}
+                → {labels[h.novo.status]}
+              </p>
+            ))
+          )}
+          <Button type="button" variant="ghost" onClick={() => setHistorico(null)}>
+            Fechar histórico
+          </Button>
+        </div>
+      )}
       <div className="divide-y">
         {filtrados.map((p) => (
           <div key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
@@ -145,6 +184,9 @@ export function ConferirPresencas({ registros, editar }: Props) {
                 {p.sincronizadaEm ? "Sincronizada" : "Sincronização pendente"}
               </p>
             </div>
+            <Button type="button" size="sm" variant="ghost" onClick={() => void abrirHistorico(p)}>
+              Histórico local
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => editar(p)}>
               Editar
             </Button>

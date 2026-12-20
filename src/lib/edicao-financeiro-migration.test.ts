@@ -12,7 +12,13 @@ describe("migration de edição financeira", () => {
     const journal = lerJson("_journal.json");
     expect(atual.prevId).toBe(anterior.id);
     expect(atual.id).not.toBe(anterior.id);
-    expect(journal.entries.at(-1)).toMatchObject({ idx: 63, tag: "0063_edicao_financeiro" });
+    const seguinte = lerJson("0064_snapshot.json");
+    expect(seguinte.prevId).toBe(atual.id);
+    expect(journal.entries[63]).toMatchObject({ idx: 63, tag: "0063_edicao_financeiro" });
+    expect(journal.entries[64]).toMatchObject({
+      idx: 64,
+      tag: "0064_aplicar_0063_e_recarregar_schema",
+    });
     expect(migration.trimEnd()).toMatch(/NOTIFY pgrst, 'reload schema';$/);
   });
   it("mantém autenticação, isolamento, idempotência e travas de saldo", () => {

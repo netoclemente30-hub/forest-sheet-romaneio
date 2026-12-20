@@ -4,10 +4,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
-import { pode } from "@/lib/funcoes";
+import { podeOperarPresenca } from "@/lib/funcoes";
 import {
   guardarColaboradorLocal,
-  guardarPresencaLocal,
+  guardarPresencaComHistorico,
   mesclarPresencasRemotas,
   confirmarPresencaEnviada,
   listarColaboradoresLocais,
@@ -48,7 +48,7 @@ function PresencaPage() {
   const { session, empresaId, papel } = useAuth();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const usuario = session?.user.id ?? "";
-  const podeRegistrar = pode(papel, "serraria_operar");
+  const podeRegistrar = podeOperarPresenca(papel);
   const [data, setData] = useState(hojeLocal);
   const [turno, setTurno] = useState<"08h" | "14h">(new Date().getHours() < 12 ? "08h" : "14h");
   const [funcionario, setFuncionario] = useState("");
@@ -424,7 +424,7 @@ function PresencaPage() {
         criadoEm: anterior?.criadoEm ?? new Date().toISOString(),
         sincronizadaEm: null,
       };
-      await guardarPresencaLocal(registro);
+      await guardarPresencaComHistorico(registro);
       setCorrigindoId(null);
       await atualizar();
       if (navigator.onLine) {

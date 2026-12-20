@@ -10,7 +10,7 @@ import { estimarEncargosFolha, type VinculoFolha } from "@/lib/estimativa-folha"
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { calcularFaltasGerenciais } from "@/lib/faltas-gerenciais";
 import type { PresencaFechamento } from "@/lib/fechamento-gerencial";
-import { listarPresencasEmpresa } from "@/lib/campo-local";
+import { listarPresencasPendentesEmpresa } from "@/lib/campo-local";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "./ui/button";
@@ -262,7 +262,7 @@ export function FinanceiroPagina() {
           );
         if (linhas.length < 500) break;
       }
-      const locais = await listarPresencasEmpresa(empresa, session.user.id);
+      const locais = await listarPresencasPendentesEmpresa(empresa);
       const pendentes = locais.filter(
         (p) =>
           (p.colaboradorId === colaboradorFolha ||
