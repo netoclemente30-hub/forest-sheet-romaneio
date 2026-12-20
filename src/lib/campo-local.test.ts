@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   guardarFotoLocal,
   guardarPresencaLocal,
+  guardarPresencaComHistorico,
+  listarHistoricoPresencaLocal,
   mesclarPresencasRemotas,
   confirmarPresencaEnviada,
   listarFotosRastro,
   listarPresencasEmpresa,
+  listarPresencasPendentesEmpresa,
   listarPresencasLocais,
 } from "./campo-local";
 
@@ -40,6 +43,34 @@ describe("persistência local de campo", () => {
     });
     expect(await listarPresencasLocais("e1", "u1")).toHaveLength(1);
     expect(await listarPresencasLocais("e2", "u2")).toEqual([]);
+  });
+  it("registra criação e correção no histórico local sem misturar empresas", async () => {
+    const inicial = {
+      id: "h1",
+      empresaId: "e1",
+      funcionarioId: "u1",
+      funcionarioNome: "Ana",
+      colaboradorId: "c1",
+      data: "2026-12-12",
+      turno: "08h" as const,
+      status: "presente" as const,
+      justificativa: null,
+      criadoEm: "2026-12-12T08:00:00Z",
+      sincronizadaEm: null,
+    };
+    const corrigido = { ...inicial, funcionarioId: "u2", status: "meio_dia" as const };
+    await guardarPresencaComHistorico(inicial);
+    await guardarPresencaComHistorico(corrigido);
+    const historico = await listarHistoricoPresencaLocal("e1", "h1");
+    expect(historico).toHaveLength(2);
+    expect(historico.find((h) => h.usuarioId === "u1")?.anterior).toBeNull();
+    expect(historico.find((h) => h.usuarioId === "u2")).toMatchObject({
+      anterior: inicial,
+      novo: corrigido,
+    });
+    expect(await listarHistoricoPresencaLocal("e2", "h1")).toEqual([]);
+    await expect(guardarPresencaComHistorico({ ...corrigido, empresaId: "e2" })).rejects.toThrow();
+    expect(await listarHistoricoPresencaLocal("e1", "h1")).toHaveLength(2);
   });
   it("preserva a identificação do colaborador em operação offline", async () => {
     const registro = {
@@ -136,6 +167,10 @@ describe("persistência local de campo", () => {
       remoto,
       { ...remoto, id: "outra-empresa", empresaId: "e2" },
     ]);
+    expect((await listarPresencasPendentesEmpresa("e1")).map((p) => p.id)).toEqual([
+      "pendente-outro",
+    ]);
+    expect(await listarPresencasPendentesEmpresa("e2")).toEqual([]);
     expect(await listarPresencasEmpresa("e1", "gerente")).toEqual([remoto]);
     expect(await listarPresencasLocais("e1", "gerente")).toEqual([]);
     expect(await listarPresencasEmpresa("e2", "gerente")).toEqual([]);

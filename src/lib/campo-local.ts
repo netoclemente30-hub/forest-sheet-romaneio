@@ -46,16 +46,26 @@ export type FotoGeorreferenciada = {
   explanadaNome: string | null;
 };
 
+export type HistoricoPresencaLocal = {
+  id: string;
+  empresaId: string;
+  presencaId: string;
+  usuarioId: string;
+  registradoEm: string;
+  anterior: PresencaLocal | null;
+  novo: PresencaLocal;
+};
+
 const DB = "gestor-florestal-campo-v1";
-type Store = "presencas" | "fotos" | "tiles" | "colaboradores";
+type Store = "presencas" | "fotos" | "tiles" | "colaboradores" | "historico_presencas";
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined")
       return reject(new Error("IndexedDB não está disponível neste aparelho."));
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
-      for (const nome of ["presencas", "fotos", "tiles", "colaboradores"]) {
+      for (const nome of ["presencas", "fotos", "tiles", "colaboradores", "historico_presencas"]) {
         if (!req.result.objectStoreNames.contains(nome))
           req.result.createObjectStore(nome, { keyPath: "id" });
       }
@@ -99,6 +109,52 @@ function transacionar<T>(
 
 export const guardarPresencaLocal = (registro: PresencaLocal) =>
   transacionar("presencas", "readwrite", (s) => s.put(registro));
+/** Mantém o rascunho e seu histórico no mesmo commit local; não substitui auditoria no servidor. */
+export async function guardarPresencaComHistorico(registro: PresencaLocal) {
+  if (!registro.id || !registro.empresaId || !registro.funcionarioId)
+    throw new Error("Identificação da presença incompleta.");
+  const db = await abrir();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["presencas", "historico_presencas"], "readwrite");
+      const presencas = tx.objectStore("presencas");
+      const historico = tx.objectStore("historico_presencas");
+      const req = presencas.get(registro.id);
+      req.onsuccess = () => {
+        const anterior = (req.result as PresencaLocal | undefined) ?? null;
+        if (anterior && anterior.empresaId !== registro.empresaId) {
+          tx.abort();
+          return;
+        }
+        const evento: HistoricoPresencaLocal = {
+          id: crypto.randomUUID(),
+          empresaId: registro.empresaId,
+          presencaId: registro.id,
+          usuarioId: registro.funcionarioId,
+          registradoEm: new Date().toISOString(),
+          anterior,
+          novo: registro,
+        };
+        historico.add(evento);
+        presencas.put(registro);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () =>
+        reject(tx.error ?? new Error("Falha ao salvar presença e histórico."));
+    });
+  } finally {
+    db.close();
+  }
+}
+export const listarHistoricoPresencaLocal = async (empresaId: string, presencaId: string) =>
+  (
+    await transacionar<HistoricoPresencaLocal[]>("historico_presencas", "readonly", (s) =>
+      s.getAll(),
+    )
+  )
+    .filter((h) => h.empresaId === empresaId && h.presencaId === presencaId)
+    .sort((a, b) => a.registradoEm.localeCompare(b.registradoEm));
+
 // Mescla em uma única transação: um download nunca substitui edição pendente.
 export async function mesclarPresencasRemotas(
   empresaId: string,
@@ -213,6 +269,11 @@ export const listarPresencasEmpresa = async (empresaId: string, usuarioId: strin
     .sort((a, b) => b.data.localeCompare(a.data) || a.turno.localeCompare(b.turno));
 export const guardarFotoLocal = (foto: FotoGeorreferenciada) =>
   transacionar("fotos", "readwrite", (s) => s.put(foto));
+/** Verifica pendências da empresa no aparelho, inclusive de outros operadores. */
+export const listarPresencasPendentesEmpresa = async (empresaId: string) =>
+  (await transacionar<PresencaLocal[]>("presencas", "readonly", (s) => s.getAll())).filter(
+    (p) => p.empresaId === empresaId && !p.sincronizadaEm,
+  );
 export const listarFotosRastro = async (empresaId: string, autex: string, rastroId: string) =>
   (await transacionar<FotoGeorreferenciada[]>("fotos", "readonly", (s) => s.getAll()))
     .filter((f) => f.empresaId === empresaId && f.autex === autex && f.rastroId === rastroId)

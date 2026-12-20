@@ -67,7 +67,13 @@ export function papelDoUsuario(
   return funcaoValida(funcao) ? funcao : "sem_funcao";
 }
 
+/** Apenas estes cargos operam a chamada; o servidor também precisa autorizar. */
+export function podeOperarPresenca(papel: Papel): boolean {
+  return papel === "superadmin" || papel === "gerente_escritorio" || papel === "gerente_patio";
+}
+
 export function rotaPermitida(papel: Papel, pathname: string): boolean {
+  if (pathname === "/presenca" || pathname.startsWith("/presenca/")) return podeOperarPresenca(papel);
   if (papel === "superadmin" || papel === "admin_empresa") return true;
   if (papel === "gerente_escritorio") return pathname !== "/usuarios" && !pathname.startsWith("/usuarios/");
   if (pathname === "/ajuda") return true;
@@ -86,7 +92,6 @@ export function rotaPermitida(papel: Papel, pathname: string): boolean {
   if (pathname === "/base" || pathname.startsWith("/base/")) return pode(papel, "base_importar");
   if (pathname === "/fiscal") return false;
   if (pathname === "/engenheiro") return pode(papel, "engenheiro_acessar");
-  if (pathname === "/presenca") return papel === "gerente_patio";
   if (pathname === "/importar") return pode(papel, "base_importar");
   if (pathname === "/usuarios") return false;
   return false;

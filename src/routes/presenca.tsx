@@ -4,10 +4,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { getEmpresaAtiva } from "@/lib/empresa";
-import { pode } from "@/lib/funcoes";
+import { podeOperarPresenca } from "@/lib/funcoes";
 import {
   guardarColaboradorLocal,
-  guardarPresencaLocal,
+  guardarPresencaComHistorico,
   mesclarPresencasRemotas,
   confirmarPresencaEnviada,
   listarColaboradoresLocais,
@@ -19,6 +19,8 @@ import {
   type PresencaStatus,
 } from "@/lib/campo-local";
 import { Button } from "@/components/ui/button";
+import { ConferirPresencas } from "@/components/ConferirPresencas";
+import { resumirPresencas } from "@/lib/resumo-presenca";
 
 export const Route = createFileRoute("/presenca")({
   staticData: { sitemap: false },
@@ -46,7 +48,7 @@ function PresencaPage() {
   const { session, empresaId, papel } = useAuth();
   const empresa = getEmpresaAtiva() ?? empresaId;
   const usuario = session?.user.id ?? "";
-  const podeRegistrar = pode(papel, "serraria_operar");
+  const podeRegistrar = podeOperarPresenca(papel);
   const [data, setData] = useState(hojeLocal);
   const [turno, setTurno] = useState<"08h" | "14h">(new Date().getHours() < 12 ? "08h" : "14h");
   const [funcionario, setFuncionario] = useState("");
@@ -286,6 +288,17 @@ function PresencaPage() {
   }, [sincronizar]);
 
   const doDia = useMemo(() => registros.filter((p) => p.data === data), [registros, data]);
+  const idResumo = colaboradorSelecionado.startsWith("financeiro:")
+    ? colaboradorSelecionado.slice("financeiro:".length)
+    : colaboradorSelecionado;
+  const resumoMensal = useMemo(() => {
+    if (!empresa || !idResumo || idResumo === "manual") return null;
+    try {
+      return resumirPresencas(registros, empresa, idResumo, data.slice(0, 7));
+    } catch {
+      return null;
+    }
+  }, [registros, empresa, idResumo, data]);
 
   function corrigirPresenca(p: PresencaLocal) {
     setCorrigindoId(p.id);
@@ -411,7 +424,7 @@ function PresencaPage() {
         criadoEm: anterior?.criadoEm ?? new Date().toISOString(),
         sincronizadaEm: null,
       };
-      await guardarPresencaLocal(registro);
+      await guardarPresencaComHistorico(registro);
       setCorrigindoId(null);
       await atualizar();
       if (navigator.onLine) {
@@ -620,6 +633,37 @@ function PresencaPage() {
           <p className="text-sm text-muted-foreground">Nenhuma ficha cadastrada nesta empresa.</p>
         )}
       </section>
+      <ConferirPresencas registros={registros} editar={corrigirPresenca} />
+      {resumoMensal && (
+        <section
+          aria-label="Resumo mensal de presença"
+          className="space-y-2 rounded-xl border bg-card p-4"
+        >
+          <h2 className="font-semibold">Resumo de {data.slice(0, 7)}</h2>
+          <p className="text-xs text-muted-foreground">
+            Colaborador selecionado · Dados disponíveis neste aparelho e na última consulta. Não
+            considera escala, feriados ou dias sem registros.
+          </p>
+          <p className="text-sm">
+            Dias completos: {resumoMensal.diasTrabalhados} · Meios períodos:{" "}
+            {resumoMensal.meiosPeriodos}
+          </p>
+          <p className="text-sm">
+            Faltas de dia inteiro: {resumoMensal.faltas} · Dias com falta justificada:{" "}
+            {resumoMensal.justificadas}
+          </p>
+          <p className="text-sm">
+            Turnos sem apontamento em dias registrados: {resumoMensal.periodosSemApontamento} ·
+            Pendências locais: {resumoMensal.pendentes}
+          </p>
+          {resumoMensal.inconsistencias.length > 0 && (
+            <p role="alert" className="text-sm text-destructive">
+              Confira os registros divergentes: {resumoMensal.inconsistencias.join(", ")}. Eles não
+              foram somados.
+            </p>
+          )}
+        </section>
+      )}
       <section aria-label="Registros do dia" className="rounded-xl border bg-card p-4">
         <h2 className="font-semibold">Chamada de {data}</h2>
         <div className="mt-2 divide-y">
